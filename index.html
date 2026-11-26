@@ -138,7 +138,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     <div class="tools">
       <button class="btn ghost" id="exportBtn" type="button">Export list</button>
       <button class="btn ghost" id="importBtn" type="button">Import list</button>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <input type="file" id="importFile" accept="application/json,.json,.txt,.csv,text/plain,text/csv" hidden>
     </div>
   </header>
 
@@ -229,23 +229,30 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
   function label(it) { return it.title || (it.kind === 'vimeo' ? 'Vimeo ' : it.kind === 'list' ? 'Playlist ' : 'Video ') + it.ref; }
 
   /* Fetch the real title for a video via oEmbed (no key needed). Fails silently offline. */
-  function fetchTitle(i) {
-    var it = items[i];
-    if (!it || it.title || it.fetched) return;
-    it.fetched = true;
-    var q;
-    if (it.kind === 'yt') q = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + it.ref);
-    else if (it.kind === 'vimeo') q = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
-    else return;
+  var tried = {}, pending = [], running = 0, renderTimer = null;
+  function fetchTitle(it) {
+    if (!it || it.title || it.kind === 'list' || tried[it.kind + it.ref]) return;
+    tried[it.kind + it.ref] = true;
+    pending.push(it);
+    pump();
+  }
+  /* At most 4 lookups at once, so a 450 video import does not flood the network. */
+  function pump() {
+    while (running < 4 && pending.length) { running++; lookup(pending.shift()); }
+  }
+  function lookup(it) {
+    var q = it.kind === 'yt'
+      ? 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + it.ref)
+      : 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
     fetch(q).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.title) return;
       it.title = String(d.title).slice(0, 140);
-      save();
-      renderList($('filter').value);
-      if (i === current) $('nowTitle').textContent = label(it);
-    }).catch(function () {});
+      if (items.indexOf(it) === current) $('nowTitle').textContent = label(it);
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(function () { save(); renderList($('filter').value); }, 400);
+    }).catch(function () {}).then(function () { running--; pump(); });
   }
-  function fetchAllTitles() { items.forEach(function (_, i) { fetchTitle(i); }); }
+  function fetchAllTitles() { items.forEach(fetchTitle); }
 
   function play(i) {
     if (i < 0 || i >= items.length) return;
@@ -326,7 +333,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     save();
     $('url').value = ''; $('ttl').value = '';
     say('Added.');
-    fetchTitle(0);
+    fetchTitle(items[0]);
     renderList($('filter').value);
     play(0);
   });
@@ -355,19 +362,50 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     if (!f) return;
     var r = new FileReader();
     r.onload = function () {
-      try {
-        var a = JSON.parse(r.result), added = 0;
-        if (!Array.isArray(a)) throw new Error('bad');
-        a.filter(valid).forEach(function (it) {
-          if (!items.some(function (x) { return x.kind === it.kind && x.ref === it.ref; })) {
-            items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), added: +it.added || Date.now() }); added++;
-          }
-        });
-        save(); fetchAllTitles(); renderList($('filter').value); say(added + ' video' + (added === 1 ? '' : 's') + ' imported.');
-      } catch (err) { say('That file is not a Video Shelf list.', true); }
+      var text = String(r.result || '').replace(/^﻿/, ''), found = [], skippedLines = 0;
+      if (/^\s*\[/.test(text)) {
+        /* A Video Shelf .json export. */
+        try {
+          var a = JSON.parse(text);
+          if (!Array.isArray(a)) throw new Error('bad');
+          found = a.filter(valid);
+          skippedLines = a.length - found.length;
+        } catch (err) { say('That file looks like JSON but has a syntax error. Check for a missing comma or quote.', true); return; }
+      } else {
+        /* A plain text list: one video per line, link first or last, title and other columns split by | or a tab. */
+        var res = parseTextList(text); found = res.found; skippedLines = res.skipped;
+      }
+      var added = 0, dupes = 0;
+      found.forEach(function (it) {
+        if (items.some(function (x) { return x.kind === it.kind && x.ref === it.ref; })) { dupes++; return; }
+        items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), added: +it.added || Date.now() }); added++;
+      });
+      if (!found.length) { say('No video links found in that file.', true); return; }
+      save(); fetchAllTitles(); renderList($('filter').value);
+      var parts = [added + ' video' + (added === 1 ? '' : 's') + ' imported'];
+      if (dupes) parts.push(dupes + ' already on the shelf');
+      if (skippedLines) parts.push(skippedLines + ' line' + (skippedLines === 1 ? '' : 's') + ' skipped');
+      say(parts.join(', ') + '.');
     };
     r.readAsText(f);
   });
+
+  var LINK_RE = /(?:https?:\/\/)?(?:(?:www|m|player)\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com)\/[^\s|,;]*/i;
+  function parseTextList(text) {
+    var found = [], skipped = 0;
+    text.split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim();
+      if (!line || /^(#|\/\/)/.test(line)) return;
+      var m = LINK_RE.exec(line), p = null, rest = line;
+      if (m) { p = parseLink(m[0]); rest = line.replace(m[0], '|'); }
+      else { var first = line.split(/[|\t,;]/)[0].trim(); p = parseLink(first); rest = line.replace(first, '|'); }
+      if (!p) { skipped++; return; }
+      var title = rest.split(/\s*[|\t]\s*/).map(function (s) { return s.trim().replace(/^["']|["']$/g, ''); })
+        .filter(function (s) { return s && !/^(?:https?:\/\/|www\.)/i.test(s); })[0] || '';
+      found.push({ kind: p.kind, ref: p.ref, start: p.start, title: title.slice(0, 140) });
+    });
+    return { found: found, skipped: skipped };
+  }
 
   load();
   fetchAllTitles();
