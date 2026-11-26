@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Video Shelf</title>
+<style>
+/* Layout: header, then a wide player beside a narrow saved list. Stacks to one column on phones. */
+:root {
+  color-scheme: light;
+  --bg: #f2f3f0;
+  --surface: #ffffff;
+  --surface-2: #e9ebe6;
+  --ink: #181d1b;
+  --muted: #5d6762;
+  --line: #d9ddd6;
+  --accent: #2f4fd1;
+  --accent-hover: #2440b3;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3e8fb;
+  --danger: #b42318;
+  --player-bg: #0d100f;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1311;
+    --surface: #171c1a;
+    --surface-2: #202622;
+    --ink: #e8ece9;
+    --muted: #94a09a;
+    --line: #2a322e;
+    --accent: #8ea2ff;
+    --accent-hover: #a9b8ff;
+    --accent-ink: #0b1030;
+    --accent-soft: #1a2142;
+    --danger: #ff8a7a;
+    --player-bg: #000000;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1311;
+  --surface: #171c1a;
+  --surface-2: #202622;
+  --ink: #e8ece9;
+  --muted: #94a09a;
+  --line: #2a322e;
+  --accent: #8ea2ff;
+  --accent-hover: #a9b8ff;
+  --accent-ink: #0b1030;
+  --accent-soft: #1a2142;
+  --danger: #ff8a7a;
+  --player-bg: #000000;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  padding: 20px max(16px, env(safe-area-inset-left, 0px)) 48px max(16px, env(safe-area-inset-right, 0px));
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 20px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02em; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: 8px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 0.88rem; cursor: pointer;
+}
+.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn.ghost:hover { background: var(--surface-2); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { display: grid; gap: 12px; min-width: 0; }
+.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; color: #c4ccc7; }
+.empty b { font: 600 1.1rem var(--font-display); color: #f2f4f2; }
+.empty span { font-size: 0.9rem; }
+.now { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.now h2 { margin: 0; font: 600 1.1rem/1.3 var(--font-display); overflow-wrap: anywhere; min-width: 0; }
+.nav { display: flex; gap: 8px; align-items: center; }
+.nav a { color: var(--muted); font-size: 0.84rem; }
+.hintline { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+.side { display: grid; gap: 14px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.panel label { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.field { width: 100%; min-height: 38px; padding: 0 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+.field::placeholder { color: var(--muted); }
+.msg { margin: 0; font-size: 0.84rem; color: var(--muted); min-height: 1.2em; }
+.msg.err { color: var(--danger); }
+
+.list { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; border-radius: 10px; }
+.row.on .pick { background: var(--accent-soft); border-color: var(--accent); }
+.pick {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left;
+  width: 100%; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+}
+.pick:hover { background: var(--surface-2); }
+.thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--surface-2); display: block; }
+.thumb.blank { display: grid; place-items: center; font: 0.7rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.title { font-size: 0.88rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font: 0.72rem var(--font-mono); color: var(--muted); margin-top: 2px; }
+.x { width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.x:hover { background: var(--surface-2); color: var(--danger); }
+.none { margin: 0; padding: 10px 4px; font-size: 0.88rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Video Shelf</h1>
+      <p class="sub">Your saved videos, in one quiet place. Links live in this browser only.</p>
+    </div>
+    <div class="tools">
+      <button class="btn ghost" id="exportBtn" type="button">Export list</button>
+      <button class="btn ghost" id="importBtn" type="button">Import list</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="Player">
+      <div class="screen" id="screen">
+        <div class="empty" id="empty"><b>Nothing playing</b><span>Paste a link on the right and press Add.</span></div>
+      </div>
+      <div class="now" id="now" hidden>
+        <h2 id="nowTitle"></h2>
+        <div class="nav">
+          <a id="orig" href="#" target="_blank" rel="noopener noreferrer">Open original</a>
+          <button class="btn ghost" id="prev" type="button">Previous</button>
+          <button class="btn" id="next" type="button">Next</button>
+        </div>
+      </div>
+      <p class="hintline">If a video says it is unavailable, its owner has switched off embedding. Use "Open original" for that one.</p>
+    </section>
+
+    <aside class="side">
+      <form class="panel" id="addForm" autocomplete="off">
+        <label for="url">Video link</label>
+        <input class="field" id="url" type="text" inputmode="url" placeholder="Paste a YouTube or Vimeo link" required>
+        <label for="ttl">Title (optional)</label>
+        <input class="field" id="ttl" type="text" placeholder="Leave empty to fetch it automatically">
+        <button class="btn" type="submit">Add to shelf</button>
+        <p class="msg" id="msg" aria-live="polite"></p>
+      </form>
+      <div class="panel">
+        <label for="filter">Saved videos <span id="count"></span></label>
+        <input class="field" id="filter" type="text" placeholder="Filter by name or ID" autocomplete="off">
+        <ul class="list" id="list"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = 'video-shelf-v1';
+  var items = [], current = -1;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function load() {
+    try { var raw = localStorage.getItem(KEY); if (raw) { var a = JSON.parse(raw); if (Array.isArray(a)) items = a.filter(valid); } } catch (e) {}
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} }
+  function valid(it) {
+    return it && typeof it.ref === 'string' && /^(yt|vimeo|list)$/.test(it.kind) && /^[A-Za-z0-9_-]{2,64}$/.test(it.ref);
+  }
+
+  /* Accepts watch, short, shorts, embed, live and playlist links, or a bare 11 character YouTube ID. */
+  function timeToSecs(t) {
+    if (!t) return 0;
+    if (/^\d+$/.test(t)) return parseInt(t, 10);
+    var m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(t);
+    return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
+  }
+  function parseLink(text) {
+    text = String(text || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(text)) return { kind: 'yt', ref: text, start: 0 };
+    var u;
+    try { u = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text); } catch (e) { return null; }
+    var host = u.hostname.replace(/^www\.|^m\./, ''), parts = u.pathname.split('/').filter(Boolean), id = null;
+    var start = timeToSecs(u.searchParams.get('t') || u.searchParams.get('start'));
+    if (host === 'youtu.be') id = parts[0];
+    else if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
+      if (parts[0] === 'playlist' && u.searchParams.get('list')) return { kind: 'list', ref: u.searchParams.get('list'), start: 0 };
+      if (u.searchParams.get('v')) id = u.searchParams.get('v');
+      else if (/^(shorts|embed|live|v)$/.test(parts[0])) id = parts[1];
+    } else if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+      var vid = parts.filter(function (p) { return /^\d+$/.test(p); })[0];
+      return vid ? { kind: 'vimeo', ref: vid, start: 0 } : null;
+    }
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { kind: 'yt', ref: id, start: start } : null;
+  }
+
+  function embedUrl(it) {
+    if (it.kind === 'vimeo') return 'https://player.vimeo.com/video/' + it.ref + '?autoplay=1&dnt=1';
+    if (it.kind === 'list') return 'https://www.youtube-nocookie.com/embed/videoseries?list=' + it.ref + '&rel=0&playsinline=1';
+    return 'https://www.youtube-nocookie.com/embed/' + it.ref + '?rel=0&modestbranding=1&autoplay=1&playsinline=1' + (it.start ? '&start=' + it.start : '');
+  }
+  function origUrl(it) {
+    if (it.kind === 'vimeo') return 'https://vimeo.com/' + it.ref;
+    if (it.kind === 'list') return 'https://www.youtube.com/playlist?list=' + it.ref;
+    return 'https://www.youtube.com/watch?v=' + it.ref + (it.start ? '&t=' + it.start + 's' : '');
+  }
+  function label(it) { return it.title || (it.kind === 'vimeo' ? 'Vimeo ' : it.kind === 'list' ? 'Playlist ' : 'Video ') + it.ref; }
+
+  /* Fetch the real title for a video via oEmbed (no key needed). Fails silently offline. */
+  function fetchTitle(i) {
+    var it = items[i];
+    if (!it || it.title || it.fetched) return;
+    it.fetched = true;
+    var q;
+    if (it.kind === 'yt') q = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + it.ref);
+    else if (it.kind === 'vimeo') q = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
+    else return;
+    fetch(q).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.title) return;
+      it.title = String(d.title).slice(0, 140);
+      save();
+      renderList($('filter').value);
+      if (i === current) $('nowTitle').textContent = label(it);
+    }).catch(function () {});
+  }
+  function fetchAllTitles() { items.forEach(function (_, i) { fetchTitle(i); }); }
+
+  function play(i) {
+    if (i < 0 || i >= items.length) return;
+    current = i;
+    var it = items[i], screen = $('screen'), old = screen.querySelector('iframe');
+    if (old) old.remove();
+    $('empty').hidden = true;
+    var f = document.createElement('iframe');
+    f.src = embedUrl(it);
+    f.title = label(it);
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    f.allowFullscreen = true;
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    screen.appendChild(f);
+    $('now').hidden = false;
+    $('nowTitle').textContent = label(it);
+    $('orig').href = origUrl(it);
+    $('prev').disabled = i === 0;
+    $('next').disabled = i === items.length - 1;
+    renderList($('filter').value);
+  }
+  function stop() {
+    var old = $('screen').querySelector('iframe');
+    if (old) old.remove();
+    $('empty').hidden = false; $('now').hidden = true; current = -1;
+    renderList($('filter').value);
+  }
+
+  function renderList(query) {
+    var ul = $('list'); ul.textContent = '';
+    var q = String(query || '').trim().toLowerCase();
+    var shown = items.filter(function (it) {
+      return !q || (label(it) + ' ' + it.ref).toLowerCase().indexOf(q) !== -1;
+    });
+    $('count').textContent = items.length
+      ? (q && shown.length !== items.length ? '(' + shown.length + ' of ' + items.length + ')' : '(' + items.length + ')')
+      : '';
+    if (!items.length) {
+      var p = document.createElement('li'); p.className = 'none'; p.textContent = 'No videos yet. Paste a link above to start your shelf.'; ul.appendChild(p); return;
+    }
+    if (!shown.length) {
+      var e = document.createElement('li'); e.className = 'none'; e.textContent = 'Nothing matches that filter.'; ul.appendChild(e); return;
+    }
+    shown.forEach(function (it) {
+      var i = items.indexOf(it);
+      var li = document.createElement('li'); li.className = 'row' + (i === current ? ' on' : '');
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+      var th;
+      if (it.kind === 'yt') { th = document.createElement('img'); th.className = 'thumb'; th.alt = ''; th.loading = 'lazy'; th.src = 'https://i.ytimg.com/vi/' + it.ref + '/mqdefault.jpg'; th.onerror = function () { th.replaceWith(blank(it)); }; }
+      else th = blank(it);
+      var box = document.createElement('div');
+      var t = document.createElement('div'); t.className = 'title'; t.textContent = label(it);
+      var m = document.createElement('div'); m.className = 'meta'; m.textContent = it.kind === 'yt' ? 'YouTube' : it.kind === 'list' ? 'YouTube playlist' : 'Vimeo';
+      box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
+      b.addEventListener('click', function () { play(i); });
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
+      x.addEventListener('click', function () { remove(i); });
+      li.appendChild(b); li.appendChild(x); ul.appendChild(li);
+    });
+  }
+  function blank(it) { var d = document.createElement('div'); d.className = 'thumb blank'; d.textContent = it.kind === 'vimeo' ? 'Vimeo' : 'List'; return d; }
+
+  function remove(i) {
+    var wasCurrent = i === current;
+    items.splice(i, 1); save();
+    if (wasCurrent) stop(); else if (i < current) current--;
+    renderList($('filter').value);
+  }
+  function say(text, err) { var m = $('msg'); m.textContent = text; m.className = 'msg' + (err ? ' err' : ''); }
+
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = parseLink($('url').value);
+    if (!p) { say('That does not look like a YouTube or Vimeo link.', true); return; }
+    var dup = items.findIndex(function (x) { return x.kind === p.kind && x.ref === p.ref; });
+    if (dup >= 0) { say('Already on your shelf. Playing it now.'); play(dup); return; }
+    items.unshift({ kind: p.kind, ref: p.ref, start: p.start, title: $('ttl').value.trim().slice(0, 140), added: Date.now() });
+    save();
+    $('url').value = ''; $('ttl').value = '';
+    say('Added.');
+    fetchTitle(0);
+    renderList($('filter').value);
+    play(0);
+  });
+  $('prev').addEventListener('click', function () { play(current - 1); });
+  $('next').addEventListener('click', function () { play(current + 1); });
+  $('filter').addEventListener('input', function () { renderList($('filter').value); });
+
+  /* Left / Right arrows change videos when the focus is not in a text field. */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (current < 0) return;
+    if (e.key === 'ArrowLeft') play(current - 1); else play(current + 1);
+  });
+
+  $('exportBtn').addEventListener('click', function () {
+    var blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'video-shelf.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+  });
+  $('importBtn').addEventListener('click', function () { $('importFile').click(); });
+  $('importFile').addEventListener('change', function (e) {
+    var f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var a = JSON.parse(r.result), added = 0;
+        if (!Array.isArray(a)) throw new Error('bad');
+        a.filter(valid).forEach(function (it) {
+          if (!items.some(function (x) { return x.kind === it.kind && x.ref === it.ref; })) {
+            items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), added: +it.added || Date.now() }); added++;
+          }
+        });
+        save(); fetchAllTitles(); renderList($('filter').value); say(added + ' video' + (added === 1 ? '' : 's') + ' imported.');
+      } catch (err) { say('That file is not a Video Shelf list.', true); }
+    };
+    r.readAsText(f);
+  });
+
+  load();
+  fetchAllTitles();
+  renderList('');
+})();
+</script>
+</body>
+</html>
