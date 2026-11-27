@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to Video Shelf are listed here, newest first.
+
+**Numbering.** A new feature raises the middle number (0.4.0 to 0.5.0). A fix raises the last number (0.3.0 to 0.3.1). Version 1.0.0 is the public release. Versions are whole numbers, so 0.10 comes after 0.9. Dates are UTC.
+
+## Unreleased
+
+Work toward 1.0.0. The plan is open and will change as ideas come up.
+
+- 0.8.0 (in progress): split the page into `index.html`, `style.css` and `app.js`, and show the version number at the bottom of the page.
+
+## 0.7.1 (2026-11-27)
+
+- Cloudflare Pages is told to always re-check for a fresh copy of the page. [`9cc34b8`](https://github.com/DavidMary-316/video-shelf/commit/9cc34b8)
+
+## 0.7.0 (2026-11-27)
+
+- Added the GNU Affero General Public License v3.0 (AGPL-3.0). [`c3fcf57`](https://github.com/DavidMary-316/video-shelf/commit/c3fcf57)
+
+## 0.6.0 (2026-11-27)
+
+- Added the logo, drawn inline so its colours follow light and dark mode.
+- Added a light/dark switch button that remembers your choice. [`a84a104`](https://github.com/DavidMary-316/video-shelf/commit/a84a104)
+
+## 0.5.0 (2026-11-27)
+
+- Added the README, with a link to the live site and notes on YouTube error 153 and running the page locally. [`6aad970`](https://github.com/DavidMary-316/video-shelf/commit/6aad970), [`98df110`](https://github.com/DavidMary-316/video-shelf/commit/98df110), [`3f40256`](https://github.com/DavidMary-316/video-shelf/commit/3f40256)
+
+## 0.4.0 (2026-11-27)
+
+- Added a floating "back to player" button on phones. It appears while a video is playing and the player has scrolled out of view. [`20ad1c2`](https://github.com/DavidMary-316/video-shelf/commit/20ad1c2)
+
+## 0.3.1 (2026-11-27)
+
+- Fixed the saved list on phones so it scrolls with the page instead of in its own small box. [`59ea372`](https://github.com/DavidMary-316/video-shelf/commit/59ea372)
+
+## 0.3.0 (2026-11-27)
+
+- Fixed the list jumping back to the top when a video was tapped or titles finished loading.
+- Titles are now also looked up for YouTube playlists. [`7cf4114`](https://github.com/DavidMary-316/video-shelf/commit/7cf4114)
+
+## 0.2.1 (2026-11-26)
+
+- The import file picker now shows all files. [`f514473`](https://github.com/DavidMary-316/video-shelf/commit/f514473), [`6b0b001`](https://github.com/DavidMary-316/video-shelf/commit/6b0b001)
+
+## 0.2.0 (2026-11-26)
+
+- Import now accepts `.txt` and `.csv` lists as well as exported `.json`. [`ea7f534`](https://github.com/DavidMary-316/video-shelf/commit/ea7f534)
+
+## 0.1.0 (2026-11-26)
+
+- First working version: save YouTube and Vimeo links and play them in one page. [`a2c1dd6`](https://github.com/DavidMary-316/video-shelf/commit/a2c1dd6)
