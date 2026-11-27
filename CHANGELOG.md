@@ -11,6 +11,11 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 - Favorites.
 - A screenshot in the README and the repository description.
 
+## 0.11.1 (2026-11-27)
+
+- Fixed Auto-play next not moving on when a video finished. The page now keeps asking the YouTube or Vimeo player to report the end of the video for a few seconds after it loads, because the player is not always ready the moment it appears.
+- Turning Shuffle on now also turns Auto-play next on, so a shuffle keeps going by itself. Auto-play next can still be turned off on its own. [`e1b4741`](https://github.com/DavidMary-316/video-shelf/commit/e1b4741)
+
 ## 0.11.0 (2026-11-27)
 
 - **Auto-play next:** a checkbox under the player. When a YouTube or Vimeo video ends, the next one starts. YouTube playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one.
