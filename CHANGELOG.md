@@ -8,9 +8,16 @@ All notable changes to Video Shelf are listed here, newest first.
 
 Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- Auto-play the next video, shuffle, and remember the last video played.
 - Favorites.
 - A screenshot in the README and the repository description.
+
+## 0.11.0 (2026-11-27)
+
+- **Auto-play next:** a checkbox under the player. When a YouTube or Vimeo video ends, the next one starts. YouTube playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one.
+- **Shuffle:** a checkbox under the player. Next picks a random video, and Previous goes back through the ones already played.
+- Previous, Next, Shuffle and Auto-play now stay inside what the list is showing, so picking a channel keeps you inside that channel.
+- **Play last video:** when nothing is playing, a button offers the video that was playing last time.
+- Both checkboxes are remembered in this browser. [`c37594d`](https://github.com/DavidMary-316/video-shelf/commit/c37594d)
 
 ## 0.10.0 (2026-11-27)
 
