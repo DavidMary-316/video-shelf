@@ -1,9 +1,20 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup, so every element it uses already exists. */
 (function () {
+  var VERSION = '0.9.0';
   var KEY = 'video-shelf-v1';
   var items = [], current = -1;
-  var rowEls = new Map(); /* item -> { li, title, x } for the rows currently drawn, so they can be updated in place */
+  var rowEls = new Map(); /* item -> { li, title, meta, x } for the rows currently drawn, so they can be updated in place */
   var $ = function (id) { return document.getElementById(id); };
+
+  /* The version shown at the bottom of the page. */
+  var verEl = $('version');
+  if (verEl) verEl.textContent = 'Video Shelf v' + VERSION;
+
+  /* Channel dropdown, placed just above the filter box. It stays hidden until at least one channel name is known. */
+  var chanSel = document.createElement('select');
+  chanSel.className = 'field'; chanSel.id = 'chan'; chanSel.hidden = true;
+  chanSel.setAttribute('aria-label', 'Filter by channel');
+  $('filter').parentNode.insertBefore(chanSel, $('filter'));
 
   function load() {
     try { var raw = localStorage.getItem(KEY); if (raw) { var a = JSON.parse(raw); if (Array.isArray(a)) items = a.filter(valid); } } catch (e) {}
@@ -50,11 +61,16 @@
     return 'https://www.youtube.com/watch?v=' + it.ref + (it.start ? '&t=' + it.start + 's' : '');
   }
   function label(it) { return it.title || (it.kind === 'vimeo' ? 'Vimeo ' : it.kind === 'list' ? 'Playlist ' : 'Video ') + it.ref; }
+  function metaText(it) {
+    var k = it.kind === 'yt' ? 'YouTube' : it.kind === 'list' ? 'YouTube playlist' : 'Vimeo';
+    return it.channel ? k + ' \u00b7 ' + it.channel : k;
+  }
 
-  /* Fetch the creator's real title for a video via oEmbed (no key needed). Used whenever no title was typed. Fails silently offline. */
+  /* Look up the creator's real title and channel name for a video via oEmbed (no key needed). The title is only filled in when none was typed.
+     channel === undefined means "not looked up yet"; an empty string means "looked up, nothing available" (private or removed videos). */
   var tried = {}, pending = [], running = 0, saveTimer = null;
   function fetchTitle(it) {
-    if (!it || it.title || tried[it.kind + it.ref]) return;
+    if (!it || (it.title && it.channel !== undefined) || tried[it.kind + it.ref]) return;
     tried[it.kind + it.ref] = true;
     pending.push(it);
     pump();
@@ -69,18 +85,50 @@
       : it.kind === 'list'
         ? 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/playlist?list=' + it.ref)
         : 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
-    fetch(q).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (!d || !d.title) return;
-      it.title = String(d.title).slice(0, 140);
+    fetch(q).then(function (r) {
+      /* A definite "no" (private, removed, embedding off) is remembered; a network failure is retried on the next visit. */
+      return r.ok ? r.json() : (r.status === 401 || r.status === 403 || r.status === 404 ? {} : null);
+    }).then(function (d) {
+      if (!d) return;
+      if (!it.title && d.title) it.title = String(d.title).slice(0, 140);
+      it.channel = d.author_name ? String(d.author_name).slice(0, 100) : '';
       if (items[current] === it) $('nowTitle').textContent = label(it);
       /* Update just this row's text. The list is never rebuilt here, so scrolling is not interrupted. */
       var r = rowEls.get(it);
-      if (r) { r.title.textContent = label(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); }
+      if (r) { r.title.textContent = label(it); r.meta.textContent = metaText(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); }
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, 400);
+      scheduleChannels();
     }).catch(function () {}).then(function () { running--; pump(); });
   }
   function fetchAllTitles() { items.forEach(fetchTitle); }
+
+  /* Rebuilds the channel dropdown from the shelf: most videos first, then A to Z. Keeps the current pick if it still exists. */
+  function addOpt(value, text) {
+    var o = document.createElement('option'); o.value = value; o.textContent = text; chanSel.appendChild(o);
+  }
+  function updateChannels() {
+    var counts = {}, none = 0, keep = chanSel.value;
+    items.forEach(function (it) { if (it.channel) counts[it.channel] = (counts[it.channel] || 0) + 1; else none++; });
+    var names = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
+    chanSel.textContent = '';
+    addOpt('', 'All channels (' + items.length + ')');
+    names.forEach(function (n) { addOpt(n, n + ' (' + counts[n] + ')'); });
+    if (none) addOpt('__none__', 'Unknown channel (' + none + ')');
+    chanSel.value = keep;
+    if (chanSel.value !== keep) { chanSel.value = ''; renderList($('filter').value); }
+    chanSel.hidden = !names.length;
+  }
+  /* Titles arrive in bursts, so the dropdown is refreshed once things settle, and never while it is open. */
+  var chanTimer = null;
+  function scheduleChannels() {
+    clearTimeout(chanTimer);
+    chanTimer = setTimeout(function () {
+      if (document.activeElement === chanSel) { scheduleChannels(); return; }
+      updateChannels();
+    }, 800);
+  }
+  chanSel.addEventListener('change', function () { renderList($('filter').value); });
 
   /* Moves the highlight to the playing item without touching the rest of the list. */
   function setActive() {
@@ -126,12 +174,13 @@
     var ul = $('list'), keep = ul.scrollTop;
     ul.textContent = '';
     rowEls = new Map();
-    var q = String(query || '').trim().toLowerCase();
+    var q = String(query || '').trim().toLowerCase(), ch = chanSel.value;
     var shown = items.filter(function (it) {
-      return !q || (label(it) + ' ' + it.ref).toLowerCase().indexOf(q) !== -1;
+      if (ch && (ch === '__none__' ? it.channel : it.channel !== ch)) return false;
+      return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
     $('count').textContent = items.length
-      ? (q && shown.length !== items.length ? '(' + shown.length + ' of ' + items.length + ')' : '(' + items.length + ')')
+      ? ((q || ch) && shown.length !== items.length ? '(' + shown.length + ' of ' + items.length + ')' : '(' + items.length + ')')
       : '';
     if (!items.length) {
       var p = document.createElement('li'); p.className = 'none'; p.textContent = 'No videos yet. Paste a link above to start your shelf.'; ul.appendChild(p); return;
@@ -148,13 +197,13 @@
       else th = blank(it);
       var box = document.createElement('div');
       var t = document.createElement('div'); t.className = 'title'; t.textContent = label(it);
-      var m = document.createElement('div'); m.className = 'meta'; m.textContent = it.kind === 'yt' ? 'YouTube' : it.kind === 'list' ? 'YouTube playlist' : 'Vimeo';
+      var m = document.createElement('div'); m.className = 'meta'; m.textContent = metaText(it);
       box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
       b.addEventListener('click', function () { var i = items.indexOf(it); if (i >= 0) play(i); });
       var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
       x.addEventListener('click', function () { remove(items.indexOf(it)); });
       li.appendChild(b); li.appendChild(x); ul.appendChild(li);
-      rowEls.set(it, { li: li, title: t, x: x });
+      rowEls.set(it, { li: li, title: t, meta: m, x: x });
     });
     ul.scrollTop = keep;
   }
@@ -165,6 +214,7 @@
     var wasCurrent = i === current;
     items.splice(i, 1); save();
     if (wasCurrent) stop(); else if (i < current) current--;
+    updateChannels();
     renderList($('filter').value);
   }
   function say(text, err) { var m = $('msg'); m.textContent = text; m.className = 'msg' + (err ? ' err' : ''); }
@@ -180,6 +230,7 @@
     $('url').value = ''; $('ttl').value = '';
     say('Added.');
     fetchTitle(items[0]);
+    updateChannels();
     renderList($('filter').value);
     play(0);
   });
@@ -224,10 +275,10 @@
       var added = 0, dupes = 0;
       found.forEach(function (it) {
         if (items.some(function (x) { return x.kind === it.kind && x.ref === it.ref; })) { dupes++; return; }
-        items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), added: +it.added || Date.now() }); added++;
+        items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), channel: typeof it.channel === 'string' ? it.channel.slice(0, 100) : undefined, added: +it.added || Date.now() }); added++;
       });
       if (!found.length) { say('No video links found in that file.', true); return; }
-      save(); fetchAllTitles(); renderList($('filter').value);
+      save(); fetchAllTitles(); updateChannels(); renderList($('filter').value);
       var parts = [added + ' video' + (added === 1 ? '' : 's') + ' imported'];
       if (dupes) parts.push(dupes + ' already on the shelf');
       if (skippedLines) parts.push(skippedLines + ' line' + (skippedLines === 1 ? '' : 's') + ' skipped');
@@ -286,6 +337,7 @@
   updateThemeBtn();
 
   load();
+  updateChannels();
   fetchAllTitles();
   renderList('');
 })();
