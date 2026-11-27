@@ -8,11 +8,18 @@ All notable changes to Video Shelf are listed here, newest first.
 
 Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- Filter the saved list by channel, with a dropdown of the channels on the shelf.
 - Undo for delete, and a reminder to export a backup.
 - Auto-play the next video, shuffle, and remember the last video played.
 - Favorites.
 - A screenshot in the README and the repository description.
+
+## 0.9.0 (2026-11-27)
+
+- Added a channel dropdown above the filter box. It lists the channels on your shelf, most videos first, and shows only that channel's videos when you pick one. It works together with the text filter.
+- Each video now shows its channel name under its title.
+- Channel names are looked up in the background for videos already on the shelf. Videos whose channel cannot be found (private or removed) are grouped under "Unknown channel".
+- The filter box also searches channel names.
+- The version number at the bottom of the page now comes from `app.js`. [`773fffb`](https://github.com/DavidMary-316/video-shelf/commit/773fffb)
 
 ## 0.8.0 (2026-11-27)
 
