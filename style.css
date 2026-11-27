@@ -154,4 +154,20 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
   font-weight: 600; font-size: 0.88rem; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 .to-player:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+/* Small message at the bottom of the screen: "Removed ... Undo". Sits above the back-to-player button. */
+.toast {
+  position: fixed; z-index: 30; left: 50%; transform: translateX(-50%);
+  bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 60px);
+  max-width: min(92vw, 420px); display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-size: 0.88rem;
+}
+.toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast button { flex: none; min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+
+/* Gentle backup reminder at the top of the side column. */
+.notice { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); font-size: 0.88rem; }
+.notice p { margin: 0; }
+.notice-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
