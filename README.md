@@ -7,9 +7,10 @@ A quiet place to save and watch your YouTube and Vimeo links. Paste a link, buil
 ## What it does
 
 - **Save videos by link.** Paste a YouTube or Vimeo link and press "Add to shelf". It plays right away in the built-in player.
-- **Automatic titles.** Leave the title empty and the video's own title is fetched for you. Type a title if you prefer your own.
+- **Automatic titles and channels.** Leave the title empty and the video's own title is fetched for you, along with its channel name. Type a title if you prefer your own.
 - **Works with many link styles.** Watch links, short `youtu.be` links, Shorts, embeds, live links, YouTube playlists, Vimeo links, or a bare 11-character YouTube ID.
-- **Handles long lists.** Import hundreds of links at once, filter the list by name or ID, and move through it with Previous and Next (or the left and right arrow keys on a computer).
+- **Handles long lists.** Import hundreds of links at once, filter the list by name, ID or channel, and move through it with Previous and Next (or the left and right arrow keys on a computer).
+- **Filter by channel.** A dropdown lists the channels on your shelf, most videos first. Pick one to see only its videos.
 - **Made for phones.** The list scrolls with the page, and a "Back to player" button appears while you are far down the list so you can jump back up to the video.
 - **Light and dark.** Follows your device's setting, with a button to switch.
 
@@ -19,7 +20,7 @@ Your list is stored in your own browser (local storage). There is no account and
 
 - Each browser and device has its own separate list. A list saved on your phone does not appear on your laptop.
 - Clearing your browser data clears the list. Use **Export list** now and then to keep a backup.
-- Playing videos, loading thumbnails and looking up titles contact YouTube and Vimeo directly. YouTube videos are played through the privacy-enhanced `youtube-nocookie.com` player.
+- Playing videos, loading thumbnails and looking up titles and channels contact YouTube and Vimeo directly. YouTube videos are played through the privacy-enhanced `youtube-nocookie.com` player.
 
 ## Importing and exporting
 
@@ -40,6 +41,7 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 
 - If a video says it is unavailable, its owner has switched off embedding. Use the **Open original** link for that one.
 - Only YouTube and Vimeo links are supported.
+- Videos that are private or removed have no channel name, so they are grouped under "Unknown channel".
 
 ## Troubleshooting
 
@@ -50,15 +52,16 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 
 ## Run it yourself
 
-The app is three plain files with no build step and no dependencies. Keep them together in the same folder:
+The app is four plain files with no build step and no dependencies. Keep them together in the same folder:
 
 - [`index.html`](index.html): the page and its layout
 - [`style.css`](style.css): the look
+- [`links.js`](links.js): reads video links and text-list imports
 - [`app.js`](app.js): how it works
 
-**On your computer:** download the three files into one folder, then serve that folder with a local web server instead of double-clicking `index.html`. For example, with Python installed, run `python -m http.server 8000` in the folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
+**On your computer:** download the four files into one folder, then serve that folder with a local web server instead of double-clicking `index.html`. For example, with Python installed, run `python -m http.server 8000` in the folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
 
-**On the web:** upload the same three files to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
+**On the web:** upload the same four files to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
 
 ## Versions
 
