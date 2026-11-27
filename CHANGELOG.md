@@ -8,10 +8,15 @@ All notable changes to Video Shelf are listed here, newest first.
 
 Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- Undo for delete, and a reminder to export a backup.
 - Auto-play the next video, shuffle, and remember the last video played.
 - Favorites.
 - A screenshot in the README and the repository description.
+
+## 0.10.0 (2026-11-27)
+
+- Undo for delete: after you remove a video, a short "Removed ... Undo" message appears for 8 seconds. Undo puts the video back in its old place (and plays it again if it was the one playing). Only the most recent removal can be undone.
+- Backup reminder: a gentle note at the top of the side column appears when your list has no backup yet (5 or more videos) or 10 or more videos have been added since your last export. "Export now" downloads the backup, and "Later" hides the note for 3 days.
+- Styles for both were added to `style.css`. [`1ca81be`](https://github.com/DavidMary-316/video-shelf/commit/1ca81be), [`eac7309`](https://github.com/DavidMary-316/video-shelf/commit/eac7309)
 
 ## 0.9.1 (2026-11-27)
 
