@@ -41,11 +41,18 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 - If a video says it is unavailable, its owner has switched off embedding. Use the **Open original** link for that one.
 - Only YouTube and Vimeo links are supported.
 
+## Troubleshooting
+
+**"Video player configuration error 153" when you press play.** This happens when the page is opened straight from a file on your computer (the address bar starts with `file:///`). YouTube only plays embedded videos on a page with a real web address. Fix it by either:
+
+- using the live site, [video-shelf-ei2.pages.dev](https://video-shelf-ei2.pages.dev/), or
+- running the page from a local web server (see below) and opening `http://localhost:8000`.
+
 ## Run it yourself
 
 The whole app is one file, [`index.html`](index.html), with no build step and no dependencies.
 
-- **On your computer:** download `index.html` and open it in a browser.
+- **On your computer:** download `index.html`, then serve its folder with a local web server instead of double-clicking the file. For example, with Python installed, run `python -m http.server 8000` in that folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
 - **On the web:** upload it to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
 
 ## License
