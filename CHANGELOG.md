@@ -13,6 +13,10 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 - Favorites.
 - A screenshot in the README and the repository description.
 
+## 0.9.1 (2026-11-27)
+
+- Behind-the-scenes tidy-up with no change in how the page works: the code that reads video links and text-list imports moved into its own file, `links.js`, so `app.js` is smaller and easier to change safely. [`9db1bc3`](https://github.com/DavidMary-316/video-shelf/commit/9db1bc3), [`d7adaee`](https://github.com/DavidMary-316/video-shelf/commit/d7adaee), [`99353df`](https://github.com/DavidMary-316/video-shelf/commit/99353df)
+
 ## 0.9.0 (2026-11-27)
 
 - Added a channel dropdown above the filter box. It lists the channels on your shelf, most videos first, and shows only that channel's videos when you pick one. It works together with the text filter.
