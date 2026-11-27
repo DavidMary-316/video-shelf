@@ -1,6 +1,6 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.11.0';
+  var VERSION = '0.11.1';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
@@ -115,13 +115,19 @@
   var toPlayer = $('toPlayer'), screenVisible = true, phoneMq = window.matchMedia('(max-width: 860px)');
   function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && phoneMq.matches); }
 
-  /* Auto-play next and Shuffle, under the player. */
-  var optsRow = document.createElement('div');
+  /* Auto-play next and Shuffle, under the player. Turning Shuffle on also turns Auto-play next on, because a shuffle
+     that stops after one video is rarely what is wanted. Auto-play next can still be turned off by itself. */
+  var optsRow = document.createElement('div'), autoInput = null;
   optsRow.className = 'nav';
   function addToggle(text, key) {
     var l = document.createElement('label'), c = document.createElement('input');
     l.className = 'hintline'; c.type = 'checkbox'; c.checked = opts[key];
-    c.addEventListener('change', function () { opts[key] = c.checked; saveOpts(); if (key === 'shuffle') hist = []; updateNav(); });
+    c.addEventListener('change', function () {
+      opts[key] = c.checked;
+      if (key === 'shuffle') { hist = []; if (c.checked && !opts.auto) { opts.auto = true; autoInput.checked = true; } }
+      saveOpts(); updateNav();
+    });
+    if (key === 'auto') autoInput = c;
     l.appendChild(c); l.appendChild(document.createTextNode(' ' + text)); optsRow.appendChild(l);
   }
   addToggle('Auto-play next', 'auto');
@@ -155,22 +161,30 @@
   }
 
   /* Detect the end of a video so Auto-play next can move on. YouTube and Vimeo both report it through the page's message channel.
-     Playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one. */
+     The player inside the frame is not always ready the moment the frame loads, so the request to listen is repeated for a few
+     seconds. Playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one. */
+  var endTimer = null, endHandled = null;
   function listenForEnd(f, it) {
-    try {
-      if (it.kind === 'yt') {
-        f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
-        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), '*');
-      } else if (it.kind === 'vimeo') {
-        f.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
-      }
-    } catch (e) {}
+    clearInterval(endTimer);
+    if (it.kind !== 'yt' && it.kind !== 'vimeo') return;
+    var tries = 0;
+    function send() {
+      if (f !== $('screen').querySelector('iframe') || ++tries > 48) { clearInterval(endTimer); return; }
+      try {
+        if (it.kind === 'yt') {
+          f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+          f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), '*');
+        } else {
+          f.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+        }
+      } catch (e) {}
+    }
+    send();
+    endTimer = setInterval(send, 250);
   }
-  var endHandled = null;
   window.addEventListener('message', function (e) {
-    if (!opts.auto) return;
     var f = $('screen').querySelector('iframe');
-    if (!f || e.source !== f.contentWindow || endHandled === f) return;
+    if (!opts.auto || !f || e.source !== f.contentWindow || endHandled === f) return;
     var d = e.data;
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
     if (!d) return;
@@ -206,8 +220,8 @@
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     f.allowFullscreen = true;
     f.referrerPolicy = 'strict-origin-when-cross-origin';
-    f.addEventListener('load', function () { listenForEnd(f, it); });
     screen.appendChild(f);
+    listenForEnd(f, it);
     $('now').hidden = false;
     $('nowTitle').textContent = label(it);
     $('orig').href = origUrl(it);
@@ -219,6 +233,7 @@
   function stop() {
     var old = $('screen').querySelector('iframe');
     if (old) old.remove();
+    clearInterval(endTimer);
     $('empty').hidden = false; $('now').hidden = true; current = -1;
     setActive();
     updateToPlayer();
