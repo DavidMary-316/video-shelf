@@ -2,6 +2,8 @@
 
 A quiet place to save and watch your YouTube and Vimeo links. Paste a link, build a shelf, and play everything from one page. No account, no sign-up, and no server of its own.
 
+**Try it:** [video-shelf-ei2.pages.dev](https://video-shelf-ei2.pages.dev/)
+
 ## What it does
 
 - **Save videos by link.** Paste a YouTube or Vimeo link and press "Add to shelf". It plays right away in the built-in player.
