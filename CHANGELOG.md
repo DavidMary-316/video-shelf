@@ -6,9 +6,20 @@ All notable changes to Video Shelf are listed here, newest first.
 
 ## Unreleased
 
-Work toward 1.0.0. The plan is open and will change as ideas come up.
+Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- 0.8.0 (in progress): split the page into `index.html`, `style.css` and `app.js`, and show the version number at the bottom of the page.
+- Filter the saved list by channel, with a dropdown of the channels on the shelf.
+- Undo for delete, and a reminder to export a backup.
+- Auto-play the next video, shuffle, and remember the last video played.
+- Favorites.
+- A screenshot in the README and the repository description.
+
+## 0.8.0 (2026-11-27)
+
+- Split the page into three files: `index.html` (layout and logo), `style.css` (the look) and `app.js` (how it works). The page looks and behaves the same.
+- The version number now shows at the bottom of the page.
+- Added a short page description, used when the link is shared.
+- Updated the README to match. [`e8fefa5`](https://github.com/DavidMary-316/video-shelf/commit/e8fefa5), [`e20f2ab`](https://github.com/DavidMary-316/video-shelf/commit/e20f2ab), [`635e5f1`](https://github.com/DavidMary-316/video-shelf/commit/635e5f1), [`eb7b53b`](https://github.com/DavidMary-316/video-shelf/commit/eb7b53b)
 
 ## 0.7.1 (2026-11-27)
 
