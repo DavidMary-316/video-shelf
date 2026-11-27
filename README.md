@@ -11,7 +11,7 @@ A quiet place to save and watch your YouTube and Vimeo links. Paste a link, buil
 - **Works with many link styles.** Watch links, short `youtu.be` links, Shorts, embeds, live links, YouTube playlists, Vimeo links, or a bare 11-character YouTube ID.
 - **Handles long lists.** Import hundreds of links at once, filter the list by name or ID, and move through it with Previous and Next (or the left and right arrow keys on a computer).
 - **Made for phones.** The list scrolls with the page, and a "Back to player" button appears while you are far down the list so you can jump back up to the video.
-- **Light and dark.** Follows your device's setting.
+- **Light and dark.** Follows your device's setting, with a button to switch.
 
 ## Your data stays with you
 
@@ -50,10 +50,19 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 
 ## Run it yourself
 
-The whole app is one file, [`index.html`](index.html), with no build step and no dependencies.
+The app is three plain files with no build step and no dependencies. Keep them together in the same folder:
 
-- **On your computer:** download `index.html`, then serve its folder with a local web server instead of double-clicking the file. For example, with Python installed, run `python -m http.server 8000` in that folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
-- **On the web:** upload it to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
+- [`index.html`](index.html): the page and its layout
+- [`style.css`](style.css): the look
+- [`app.js`](app.js): how it works
+
+**On your computer:** download the three files into one folder, then serve that folder with a local web server instead of double-clicking `index.html`. For example, with Python installed, run `python -m http.server 8000` in the folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
+
+**On the web:** upload the same three files to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
+
+## Versions
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version. The version you are running is shown at the bottom of the page.
 
 ## License
 
