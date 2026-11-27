@@ -88,11 +88,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .btn:disabled { opacity: 0.45; cursor: default; }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
-/* On phones the list is part of the page scroll (no small scroll box inside the page), so it never fights the page for touch scrolling. */
-@media (max-width: 860px) {
-  .main { grid-template-columns: minmax(0, 1fr); }
-  .list { max-height: none; overflow: visible; }
-}
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 
 .stage { display: grid; gap: 12px; min-width: 0; }
 .screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
@@ -115,6 +111,9 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .msg.err { color: var(--danger); }
 
 .list { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+/* On phones the list is part of the page scroll (no small scroll box inside the page), so it never fights the page for touch scrolling.
+   This must come after the .list rule above, otherwise the rule above wins and the scroll box stays. */
+@media (max-width: 860px) { .list { max-height: none; overflow: visible; } }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; border-radius: 10px; }
 .row.on .pick { background: var(--accent-soft); border-color: var(--accent); }
 .pick {
