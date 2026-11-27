@@ -1,6 +1,6 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.9.1';
+  var VERSION = '0.10.0';
   var KEY = 'video-shelf-v1';
   var items = [], current = -1;
   var rowEls = new Map(); /* item -> { li, title, meta, x } for the rows currently drawn, so they can be updated in place */
@@ -176,15 +176,68 @@
   }
   function blank(it) { var d = document.createElement('div'); d.className = 'thumb blank'; d.textContent = it.kind === 'vimeo' ? 'Vimeo' : 'List'; return d; }
 
+  /* Undo for delete: the most recently removed video can be put back for a few seconds. */
+  var toast = document.createElement('div'), toastText = document.createElement('span'), toastBtn = document.createElement('button');
+  toast.className = 'toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
+  toastBtn.type = 'button'; toastBtn.textContent = 'Undo';
+  toast.appendChild(toastText); toast.appendChild(toastBtn); document.body.appendChild(toast);
+  var undoInfo = null, toastTimer = null;
+  function hideToast() { clearTimeout(toastTimer); toast.hidden = true; undoInfo = null; }
+  function showUndo(it, index, wasCurrent) {
+    undoInfo = { item: it, index: index, wasCurrent: wasCurrent };
+    toastText.textContent = 'Removed \u201c' + label(it) + '\u201d';
+    toast.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 8000);
+  }
+  toastBtn.addEventListener('click', function () {
+    var u = undoInfo;
+    if (!u) return;
+    hideToast();
+    var at = Math.min(u.index, items.length);
+    items.splice(at, 0, u.item);
+    if (!u.wasCurrent && current >= at) current++;
+    save(); updateChannels(); renderList($('filter').value); checkBackup();
+    if (u.wasCurrent) play(at);
+  });
+
   function remove(i) {
     if (i < 0 || i >= items.length) return;
-    var wasCurrent = i === current;
+    var wasCurrent = i === current, it = items[i];
     items.splice(i, 1); save();
     if (wasCurrent) stop(); else if (i < current) current--;
     updateChannels();
     renderList($('filter').value);
+    showUndo(it, i, wasCurrent);
   }
   function say(text, err) { var m = $('msg'); m.textContent = text; m.className = 'msg' + (err ? ' err' : ''); }
+
+  /* Backup reminder. The list only lives in this browser, so a gentle note appears when there is a good amount of
+     unsaved work: 5 or more videos and never exported, or 10 or more added since the last export. "Later" hides it for 3 days. */
+  var BKEY = 'video-shelf-backup-v1', backup = { last: 0, snooze: 0 };
+  try { var bj = JSON.parse(localStorage.getItem(BKEY)); if (bj) backup = { last: +bj.last || 0, snooze: +bj.snooze || 0 }; } catch (e) {}
+  function saveBackup() { try { localStorage.setItem(BKEY, JSON.stringify(backup)); } catch (e) {} }
+  var notice = document.createElement('div'), noticeText = document.createElement('p'), noticeActs = document.createElement('div');
+  var noticeNow = document.createElement('button'), noticeLater = document.createElement('button');
+  notice.className = 'notice'; notice.hidden = true; noticeActs.className = 'notice-actions';
+  noticeNow.type = 'button'; noticeNow.className = 'btn'; noticeNow.textContent = 'Export now';
+  noticeLater.type = 'button'; noticeLater.className = 'btn ghost'; noticeLater.textContent = 'Later';
+  noticeActs.appendChild(noticeNow); noticeActs.appendChild(noticeLater);
+  notice.appendChild(noticeText); notice.appendChild(noticeActs);
+  $('addForm').parentNode.insertBefore(notice, $('addForm'));
+  function checkBackup() {
+    var since = backup.last ? items.filter(function (it) { return (+it.added || 0) > backup.last; }).length : items.length;
+    var due = backup.last ? since >= 10 : items.length >= 5;
+    if (due && Date.now() > backup.snooze) {
+      noticeText.textContent = backup.last
+        ? since + ' videos added since your last backup. Your list only lives in this browser, so it is worth exporting a copy.'
+        : 'Your list only lives in this browser. Export a copy now and then, so you can restore it if browser data is cleared.';
+      notice.hidden = false;
+    } else notice.hidden = true;
+  }
+  noticeNow.addEventListener('click', function () { $('exportBtn').click(); });
+  noticeLater.addEventListener('click', function () {
+    backup.snooze = Date.now() + 3 * 24 * 3600 * 1000; saveBackup(); notice.hidden = true;
+  });
 
   $('addForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -199,6 +252,7 @@
     fetchTitle(items[0]);
     updateChannels();
     renderList($('filter').value);
+    checkBackup();
     play(0);
   });
   $('prev').addEventListener('click', function () { play(current - 1); });
@@ -219,6 +273,7 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'video-shelf.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    backup.last = Date.now(); saveBackup(); checkBackup();
   });
   $('importBtn').addEventListener('click', function () { $('importFile').click(); });
   $('importFile').addEventListener('change', function (e) {
@@ -244,7 +299,7 @@
         items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), channel: typeof it.channel === 'string' ? it.channel.slice(0, 100) : undefined, added: +it.added || Date.now() }); added++;
       });
       if (!found.length) { say('No video links found in that file.', true); return; }
-      save(); fetchAllTitles(); updateChannels(); renderList($('filter').value);
+      save(); fetchAllTitles(); updateChannels(); renderList($('filter').value); checkBackup();
       var parts = [added + ' video' + (added === 1 ? '' : 's') + ' imported'];
       if (dupes) parts.push(dupes + ' already on the shelf');
       if (skippedLines) parts.push(skippedLines + ' line' + (skippedLines === 1 ? '' : 's') + ' skipped');
@@ -289,4 +344,5 @@
   updateChannels();
   fetchAllTitles();
   renderList('');
+  checkBackup();
 })();
