@@ -1,0 +1,157 @@
+/* Video Shelf styles. Layout: header, then a wide player beside a narrow saved list. Stacks to one column on phones. */
+:root {
+  color-scheme: light;
+  --bg: #f2f3f0;
+  --surface: #ffffff;
+  --surface-2: #e9ebe6;
+  --ink: #181d1b;
+  --muted: #5d6762;
+  --line: #d9ddd6;
+  --accent: #2f4fd1;
+  --accent-hover: #2440b3;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3e8fb;
+  --danger: #b42318;
+  --player-bg: #0d100f;
+  --logo-ink: #151a20;
+  --logo-card: #3158f2;
+  --logo-play: #ffffff;
+  --logo-accent: #193ee4;
+  --logo-fill: #ffffff;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1311;
+    --surface: #171c1a;
+    --surface-2: #202622;
+    --ink: #e8ece9;
+    --muted: #94a09a;
+    --line: #2a322e;
+    --accent: #8ea2ff;
+    --accent-hover: #a9b8ff;
+    --accent-ink: #0b1030;
+    --accent-soft: #1a2142;
+    --danger: #ff8a7a;
+    --player-bg: #000000;
+    --logo-ink: #e8ece9;
+    --logo-card: #4264fa;
+    --logo-play: #fafbff;
+    --logo-accent: #8ea2ff;
+    --logo-fill: #202622;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1311;
+  --surface: #171c1a;
+  --surface-2: #202622;
+  --ink: #e8ece9;
+  --muted: #94a09a;
+  --line: #2a322e;
+  --accent: #8ea2ff;
+  --accent-hover: #a9b8ff;
+  --accent-ink: #0b1030;
+  --accent-soft: #1a2142;
+  --danger: #ff8a7a;
+  --player-bg: #000000;
+  --logo-ink: #e8ece9;
+  --logo-card: #4264fa;
+  --logo-play: #fafbff;
+  --logo-accent: #8ea2ff;
+  --logo-fill: #202622;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  padding: 20px max(16px, env(safe-area-inset-left, 0px)) 48px max(16px, env(safe-area-inset-right, 0px));
+}
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 20px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02em; }
+/* The logo is drawn inline (not an image file) so its colours follow the light / dark theme. */
+.brand svg { display: block; height: 96px; width: auto; max-width: 100%; }
+@media (max-width: 860px) { .brand svg { height: 80px; } }
+.lg-fill { fill: var(--logo-fill); }
+.lg-card { fill: var(--logo-card); }
+.lg-play { fill: var(--logo-play); }
+.lg-accent { fill: var(--logo-accent); }
+.lg-ink { fill: var(--logo-ink); }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+.brand + .sub { margin-top: 8px; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: 8px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 0.88rem; cursor: pointer;
+}
+.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn.ghost:hover { background: var(--surface-2); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { display: grid; gap: 12px; min-width: 0; }
+.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); scroll-margin-top: 12px; }
+.screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; color: #c4ccc7; }
+.empty b { font: 600 1.1rem var(--font-display); color: #f2f4f2; }
+.empty span { font-size: 0.9rem; }
+.now { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.now h2 { margin: 0; font: 600 1.1rem/1.3 var(--font-display); overflow-wrap: anywhere; min-width: 0; }
+.nav { display: flex; gap: 8px; align-items: center; }
+.nav a { color: var(--muted); font-size: 0.84rem; }
+.hintline { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+.side { display: grid; gap: 14px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.panel label { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.field { width: 100%; min-height: 38px; padding: 0 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+.field::placeholder { color: var(--muted); }
+.msg { margin: 0; font-size: 0.84rem; color: var(--muted); min-height: 1.2em; }
+.msg.err { color: var(--danger); }
+
+.list { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+/* On phones the list is part of the page scroll (no small scroll box inside the page), so it never fights the page for touch scrolling.
+   This must come after the .list rule above, otherwise the rule above wins and the scroll box stays. */
+@media (max-width: 860px) { .list { max-height: none; overflow: visible; } }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; border-radius: 10px; }
+.row.on .pick { background: var(--accent-soft); border-color: var(--accent); }
+.pick {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left;
+  width: 100%; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+}
+.pick:hover { background: var(--surface-2); }
+.thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--surface-2); display: block; }
+.thumb.blank { display: grid; place-items: center; font: 0.7rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.title { font-size: 0.88rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { font: 0.72rem var(--font-mono); color: var(--muted); margin-top: 2px; }
+.x { width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.x:hover { background: var(--surface-2); color: var(--danger); }
+.none { margin: 0; padding: 10px 4px; font-size: 0.88rem; color: var(--muted); }
+
+/* Floating "back to player" button, bottom right. Shown by the script only on phones, while a video is playing and the player is out of view. */
+.to-player {
+  position: fixed; z-index: 20;
+  right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 0.88rem; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.to-player:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
