@@ -1,13 +1,20 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.10.0';
-  var KEY = 'video-shelf-v1';
+  var VERSION = '0.11.0';
+  var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1';
   var items = [], current = -1;
+  var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
+  var hist = [];     /* videos already played in shuffle mode, so Previous can go back */
   var rowEls = new Map(); /* item -> { li, title, meta, x } for the rows currently drawn, so they can be updated in place */
   var $ = function (id) { return document.getElementById(id); };
 
   /* Link reading lives in links.js. */
   var parseLink = VS.parseLink, embedUrl = VS.embedUrl, origUrl = VS.origUrl, parseTextList = VS.parseTextList;
+
+  /* Play options, remembered in this browser. */
+  var opts = { auto: false, shuffle: false };
+  try { var oj = JSON.parse(localStorage.getItem(OKEY)); if (oj) { opts.auto = !!oj.auto; opts.shuffle = !!oj.shuffle; } } catch (e) {}
+  function saveOpts() { try { localStorage.setItem(OKEY, JSON.stringify(opts)); } catch (e) {} }
 
   /* The version shown at the bottom of the page. */
   var verEl = $('version');
@@ -63,6 +70,7 @@
       /* Update just this row's text. The list is never rebuilt here, so scrolling is not interrupted. */
       var r = rowEls.get(it);
       if (r) { r.title.textContent = label(it); r.meta.textContent = metaText(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); }
+      if (it === resumeItem) updateResume();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, 400);
       scheduleChannels();
@@ -107,6 +115,85 @@
   var toPlayer = $('toPlayer'), screenVisible = true, phoneMq = window.matchMedia('(max-width: 860px)');
   function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && phoneMq.matches); }
 
+  /* Auto-play next and Shuffle, under the player. */
+  var optsRow = document.createElement('div');
+  optsRow.className = 'nav';
+  function addToggle(text, key) {
+    var l = document.createElement('label'), c = document.createElement('input');
+    l.className = 'hintline'; c.type = 'checkbox'; c.checked = opts[key];
+    c.addEventListener('change', function () { opts[key] = c.checked; saveOpts(); if (key === 'shuffle') hist = []; updateNav(); });
+    l.appendChild(c); l.appendChild(document.createTextNode(' ' + text)); optsRow.appendChild(l);
+  }
+  addToggle('Auto-play next', 'auto');
+  addToggle('Shuffle', 'shuffle');
+  $('now').parentNode.insertBefore(optsRow, $('now').nextSibling);
+
+  /* Previous / Next step through the videos the list is showing, so a channel filter makes them stay inside that channel.
+     With Shuffle on, Next picks a random video from the same set and Previous goes back through what was played. */
+  function updateNav() {
+    var cur = items[current], pos = visible.indexOf(cur);
+    if (opts.shuffle) {
+      $('prev').disabled = !hist.length;
+      $('next').disabled = visible.filter(function (x) { return x !== cur; }).length === 0;
+    } else {
+      $('prev').disabled = pos < 0 ? !visible.length : pos <= 0;
+      $('next').disabled = pos < 0 ? !visible.length : pos >= visible.length - 1;
+    }
+  }
+  function step(dir) {
+    var cur = items[current], pos = visible.indexOf(cur), target = null;
+    if (opts.shuffle && dir > 0) {
+      var pool = visible.filter(function (x) { return x !== cur; });
+      target = pool[Math.floor(Math.random() * pool.length)];
+      if (target && cur) { hist.push(cur); if (hist.length > 50) hist.shift(); }
+    } else if (opts.shuffle) {
+      while (hist.length && !target) { var h = hist.pop(); if (items.indexOf(h) >= 0) target = h; }
+    } else {
+      target = visible[pos < 0 ? (dir > 0 ? 0 : visible.length - 1) : pos + dir];
+    }
+    if (target) play(items.indexOf(target));
+  }
+
+  /* Detect the end of a video so Auto-play next can move on. YouTube and Vimeo both report it through the page's message channel.
+     Playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one. */
+  function listenForEnd(f, it) {
+    try {
+      if (it.kind === 'yt') {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), '*');
+      } else if (it.kind === 'vimeo') {
+        f.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+      }
+    } catch (e) {}
+  }
+  var endHandled = null;
+  window.addEventListener('message', function (e) {
+    if (!opts.auto) return;
+    var f = $('screen').querySelector('iframe');
+    if (!f || e.source !== f.contentWindow || endHandled === f) return;
+    var d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
+    if (!d) return;
+    var ended = (d.event === 'onStateChange' && d.info === 0) || (d.event === 'infoDelivery' && d.info && d.info.playerState === 0) || d.event === 'finish';
+    if (ended) { endHandled = f; step(1); }
+  });
+
+  /* When nothing is playing, offer to play the video that was playing last time. */
+  var resumeBtn = document.createElement('button'), resumeItem = null;
+  resumeBtn.type = 'button'; resumeBtn.className = 'btn'; resumeBtn.hidden = true;
+  $('empty').appendChild(resumeBtn);
+  function updateResume() {
+    var k = null;
+    resumeItem = null;
+    if (current < 0) {
+      try { k = localStorage.getItem(LKEY); } catch (e) {}
+      if (k) resumeItem = items.filter(function (x) { return x.kind + ':' + x.ref === k; })[0] || null;
+    }
+    resumeBtn.hidden = !resumeItem;
+    if (resumeItem) resumeBtn.textContent = 'Play last video: ' + label(resumeItem).slice(0, 60);
+  }
+  resumeBtn.addEventListener('click', function () { if (resumeItem) play(items.indexOf(resumeItem)); });
+
   function play(i) {
     if (i < 0 || i >= items.length) return;
     current = i;
@@ -114,17 +201,18 @@
     if (old) old.remove();
     $('empty').hidden = true;
     var f = document.createElement('iframe');
-    f.src = embedUrl(it);
+    f.src = embedUrl(it) + (it.kind === 'yt' ? '&enablejsapi=1' + (/^https?:$/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '') : '');
     f.title = label(it);
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     f.allowFullscreen = true;
     f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.addEventListener('load', function () { listenForEnd(f, it); });
     screen.appendChild(f);
     $('now').hidden = false;
     $('nowTitle').textContent = label(it);
     $('orig').href = origUrl(it);
-    $('prev').disabled = i === 0;
-    $('next').disabled = i === items.length - 1;
+    try { localStorage.setItem(LKEY, it.kind + ':' + it.ref); } catch (e) {}
+    updateNav();
     setActive();
     updateToPlayer();
   }
@@ -134,6 +222,7 @@
     $('empty').hidden = false; $('now').hidden = true; current = -1;
     setActive();
     updateToPlayer();
+    updateResume();
   }
 
   /* Rebuilds the list. Only used when the set of rows changes (add, remove, import, filter), never for play or title updates. */
@@ -146,6 +235,9 @@
       if (ch && (ch === '__none__' ? it.channel : it.channel !== ch)) return false;
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
+    visible = shown;
+    if (current >= 0) updateNav();
+    updateResume();
     $('count').textContent = items.length
       ? ((q || ch) && shown.length !== items.length ? '(' + shown.length + ' of ' + items.length + ')' : '(' + items.length + ')')
       : '';
@@ -255,8 +347,8 @@
     checkBackup();
     play(0);
   });
-  $('prev').addEventListener('click', function () { play(current - 1); });
-  $('next').addEventListener('click', function () { play(current + 1); });
+  $('prev').addEventListener('click', function () { step(-1); });
+  $('next').addEventListener('click', function () { step(1); });
   $('filter').addEventListener('input', function () { renderList($('filter').value); });
 
   /* Left / Right arrows change videos when the focus is not in a text field. */
@@ -265,7 +357,7 @@
     var tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (current < 0) return;
-    if (e.key === 'ArrowLeft') play(current - 1); else play(current + 1);
+    if (e.key === 'ArrowLeft') step(-1); else step(1);
   });
 
   $('exportBtn').addEventListener('click', function () {
