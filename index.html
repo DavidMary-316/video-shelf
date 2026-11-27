@@ -91,7 +91,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 
 .stage { display: grid; gap: 12px; min-width: 0; }
-.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); scroll-margin-top: 12px; }
 .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; padding: 24px; color: #c4ccc7; }
 .empty b { font: 600 1.1rem var(--font-display); color: #f2f4f2; }
@@ -128,6 +128,16 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .x { width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; }
 .x:hover { background: var(--surface-2); color: var(--danger); }
 .none { margin: 0; padding: 10px 4px; font-size: 0.88rem; color: var(--muted); }
+
+/* Floating "back to player" button, bottom right. Shown by the script only on phones, while a video is playing and the player is out of view. */
+.to-player {
+  position: fixed; z-index: 20;
+  right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 0.88rem; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.to-player:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
@@ -178,6 +188,8 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     </aside>
   </div>
 </div>
+
+<button class="to-player" id="toPlayer" type="button" aria-label="Back to the player" hidden>&uarr; Player</button>
 
 <script>
 (function () {
@@ -269,6 +281,10 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     rowEls.forEach(function (r, it) { r.li.classList.toggle('on', it === cur); });
   }
 
+  /* "Back to player" button: shown on phones while a video is playing and the player has scrolled out of view. */
+  var toPlayer = $('toPlayer'), screenVisible = true, phoneMq = window.matchMedia('(max-width: 860px)');
+  function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && phoneMq.matches); }
+
   function play(i) {
     if (i < 0 || i >= items.length) return;
     current = i;
@@ -288,12 +304,14 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     $('prev').disabled = i === 0;
     $('next').disabled = i === items.length - 1;
     setActive();
+    updateToPlayer();
   }
   function stop() {
     var old = $('screen').querySelector('iframe');
     if (old) old.remove();
     $('empty').hidden = false; $('now').hidden = true; current = -1;
     setActive();
+    updateToPlayer();
   }
 
   /* Rebuilds the list. Only used when the set of rows changes (add, remove, import, filter), never for play or title updates. */
@@ -427,6 +445,20 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     });
     return { found: found, skipped: skipped };
   }
+
+  /* Watch the player: when less than a fifth of it is on screen, the "back to player" button can appear. */
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      screenVisible = entries[entries.length - 1].intersectionRatio >= 0.2;
+      updateToPlayer();
+    }, { threshold: [0, 0.2] }).observe($('screen'));
+  }
+  if (phoneMq.addEventListener) phoneMq.addEventListener('change', updateToPlayer);
+  else if (phoneMq.addListener) phoneMq.addListener(updateToPlayer);
+  toPlayer.addEventListener('click', function () {
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('screen').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
 
   load();
   fetchAllTitles();
