@@ -1,0 +1,51 @@
+# Video Shelf
+
+A quiet place to save and watch your YouTube and Vimeo links. Paste a link, build a shelf, and play everything from one page. No account, no sign-up, and no server of its own.
+
+## What it does
+
+- **Save videos by link.** Paste a YouTube or Vimeo link and press "Add to shelf". It plays right away in the built-in player.
+- **Automatic titles.** Leave the title empty and the video's own title is fetched for you. Type a title if you prefer your own.
+- **Works with many link styles.** Watch links, short `youtu.be` links, Shorts, embeds, live links, YouTube playlists, Vimeo links, or a bare 11-character YouTube ID.
+- **Handles long lists.** Import hundreds of links at once, filter the list by name or ID, and move through it with Previous and Next (or the left and right arrow keys on a computer).
+- **Made for phones.** The list scrolls with the page, and a "Back to player" button appears while you are far down the list so you can jump back up to the video.
+- **Light and dark.** Follows your device's setting.
+
+## Your data stays with you
+
+Your list is stored in your own browser (local storage). There is no account and no database, and nothing you save is sent to a server run by this project.
+
+- Each browser and device has its own separate list. A list saved on your phone does not appear on your laptop.
+- Clearing your browser data clears the list. Use **Export list** now and then to keep a backup.
+- Playing videos, loading thumbnails and looking up titles contact YouTube and Vimeo directly. YouTube videos are played through the privacy-enhanced `youtube-nocookie.com` player.
+
+## Importing and exporting
+
+**Export list** downloads your shelf as `video-shelf.json`. **Import list** accepts either:
+
+- that same `.json` file, or
+- a plain text file with one video per line. The link can come first or last, and an optional title can sit beside it, separated by `|` or a tab. Bullets and numbers at the start of a line are ignored, and lines starting with `#` or `//` are skipped.
+
+```text
+https://www.youtube.com/watch?v=dQw4w9WgXcQ | My favourite song
+https://vimeo.com/76979871
+- https://youtu.be/dQw4w9WgXcQ
+```
+
+Videos already on your shelf are skipped, and the page tells you how many were imported, skipped as duplicates, or not understood.
+
+## Known limits
+
+- If a video says it is unavailable, its owner has switched off embedding. Use the **Open original** link for that one.
+- Only YouTube and Vimeo links are supported.
+
+## Run it yourself
+
+The whole app is one file, [`index.html`](index.html), with no build step and no dependencies.
+
+- **On your computer:** download `index.html` and open it in a browser.
+- **On the web:** upload it to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
+
+## License
+
+Video Shelf is free software, released under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
