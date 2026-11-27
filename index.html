@@ -88,7 +88,11 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .btn:disabled { opacity: 0.45; cursor: default; }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
-@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+/* On phones the list is part of the page scroll (no small scroll box inside the page), so it never fights the page for touch scrolling. */
+@media (max-width: 860px) {
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .list { max-height: none; overflow: visible; }
+}
 
 .stage { display: grid; gap: 12px; min-width: 0; }
 .screen { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: var(--player-bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
@@ -163,7 +167,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
         <label for="url">Video link</label>
         <input class="field" id="url" type="text" inputmode="url" placeholder="Paste a YouTube or Vimeo link" required>
         <label for="ttl">Title (optional)</label>
-        <input class="field" id="ttl" type="text" placeholder="Leave empty to fetch it automatically">
+        <input class="field" id="ttl" type="text" placeholder="Leave empty to use the video's own title">
         <button class="btn" type="submit">Add to shelf</button>
         <p class="msg" id="msg" aria-live="polite"></p>
       </form>
@@ -180,6 +184,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 (function () {
   var KEY = 'video-shelf-v1';
   var items = [], current = -1;
+  var rowEls = new Map(); /* item -> { li, title, x } for the rows currently drawn, so they can be updated in place */
   var $ = function (id) { return document.getElementById(id); };
 
   function load() {
@@ -228,10 +233,10 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
   }
   function label(it) { return it.title || (it.kind === 'vimeo' ? 'Vimeo ' : it.kind === 'list' ? 'Playlist ' : 'Video ') + it.ref; }
 
-  /* Fetch the real title for a video via oEmbed (no key needed). Fails silently offline. */
-  var tried = {}, pending = [], running = 0, renderTimer = null;
+  /* Fetch the creator's real title for a video via oEmbed (no key needed). Used whenever no title was typed. Fails silently offline. */
+  var tried = {}, pending = [], running = 0, saveTimer = null;
   function fetchTitle(it) {
-    if (!it || it.title || it.kind === 'list' || tried[it.kind + it.ref]) return;
+    if (!it || it.title || tried[it.kind + it.ref]) return;
     tried[it.kind + it.ref] = true;
     pending.push(it);
     pump();
@@ -243,16 +248,27 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
   function lookup(it) {
     var q = it.kind === 'yt'
       ? 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + it.ref)
-      : 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
+      : it.kind === 'list'
+        ? 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/playlist?list=' + it.ref)
+        : 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent('https://vimeo.com/' + it.ref);
     fetch(q).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.title) return;
       it.title = String(d.title).slice(0, 140);
-      if (items.indexOf(it) === current) $('nowTitle').textContent = label(it);
-      clearTimeout(renderTimer);
-      renderTimer = setTimeout(function () { save(); renderList($('filter').value); }, 400);
+      if (items[current] === it) $('nowTitle').textContent = label(it);
+      /* Update just this row's text. The list is never rebuilt here, so scrolling is not interrupted. */
+      var r = rowEls.get(it);
+      if (r) { r.title.textContent = label(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); }
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 400);
     }).catch(function () {}).then(function () { running--; pump(); });
   }
   function fetchAllTitles() { items.forEach(fetchTitle); }
+
+  /* Moves the highlight to the playing item without touching the rest of the list. */
+  function setActive() {
+    var cur = items[current];
+    rowEls.forEach(function (r, it) { r.li.classList.toggle('on', it === cur); });
+  }
 
   function play(i) {
     if (i < 0 || i >= items.length) return;
@@ -272,17 +288,20 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     $('orig').href = origUrl(it);
     $('prev').disabled = i === 0;
     $('next').disabled = i === items.length - 1;
-    renderList($('filter').value);
+    setActive();
   }
   function stop() {
     var old = $('screen').querySelector('iframe');
     if (old) old.remove();
     $('empty').hidden = false; $('now').hidden = true; current = -1;
-    renderList($('filter').value);
+    setActive();
   }
 
+  /* Rebuilds the list. Only used when the set of rows changes (add, remove, import, filter), never for play or title updates. */
   function renderList(query) {
-    var ul = $('list'); ul.textContent = '';
+    var ul = $('list'), keep = ul.scrollTop;
+    ul.textContent = '';
+    rowEls = new Map();
     var q = String(query || '').trim().toLowerCase();
     var shown = items.filter(function (it) {
       return !q || (label(it) + ' ' + it.ref).toLowerCase().indexOf(q) !== -1;
@@ -296,9 +315,9 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     if (!shown.length) {
       var e = document.createElement('li'); e.className = 'none'; e.textContent = 'Nothing matches that filter.'; ul.appendChild(e); return;
     }
+    var cur = items[current];
     shown.forEach(function (it) {
-      var i = items.indexOf(it);
-      var li = document.createElement('li'); li.className = 'row' + (i === current ? ' on' : '');
+      var li = document.createElement('li'); li.className = 'row' + (it === cur ? ' on' : '');
       var b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
       var th;
       if (it.kind === 'yt') { th = document.createElement('img'); th.className = 'thumb'; th.alt = ''; th.loading = 'lazy'; th.src = 'https://i.ytimg.com/vi/' + it.ref + '/mqdefault.jpg'; th.onerror = function () { th.replaceWith(blank(it)); }; }
@@ -307,15 +326,18 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
       var t = document.createElement('div'); t.className = 'title'; t.textContent = label(it);
       var m = document.createElement('div'); m.className = 'meta'; m.textContent = it.kind === 'yt' ? 'YouTube' : it.kind === 'list' ? 'YouTube playlist' : 'Vimeo';
       box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
-      b.addEventListener('click', function () { play(i); });
+      b.addEventListener('click', function () { var i = items.indexOf(it); if (i >= 0) play(i); });
       var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
-      x.addEventListener('click', function () { remove(i); });
+      x.addEventListener('click', function () { remove(items.indexOf(it)); });
       li.appendChild(b); li.appendChild(x); ul.appendChild(li);
+      rowEls.set(it, { li: li, title: t, x: x });
     });
+    ul.scrollTop = keep;
   }
   function blank(it) { var d = document.createElement('div'); d.className = 'thumb blank'; d.textContent = it.kind === 'vimeo' ? 'Vimeo' : 'List'; return d; }
 
   function remove(i) {
+    if (i < 0 || i >= items.length) return;
     var wasCurrent = i === current;
     items.splice(i, 1); save();
     if (wasCurrent) stop(); else if (i < current) current--;
@@ -362,7 +384,7 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
     if (!f) return;
     var r = new FileReader();
     r.onload = function () {
-      var text = String(r.result || '').replace(/^﻿/, ''), found = [], skippedLines = 0;
+      var text = String(r.result || '').replace(/^\uFEFF/, ''), found = [], skippedLines = 0;
       if (/^\s*\[/.test(text)) {
         /* A Video Shelf .json export. */
         try {
