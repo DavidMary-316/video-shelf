@@ -1,6 +1,6 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.11.1';
+  var VERSION = '0.12.0';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
@@ -11,10 +11,15 @@
   /* Link reading lives in links.js. */
   var parseLink = VS.parseLink, embedUrl = VS.embedUrl, origUrl = VS.origUrl, parseTextList = VS.parseTextList;
 
-  /* Play options, remembered in this browser. */
-  var opts = { auto: false, shuffle: false };
-  try { var oj = JSON.parse(localStorage.getItem(OKEY)); if (oj) { opts.auto = !!oj.auto; opts.shuffle = !!oj.shuffle; } } catch (e) {}
-  function saveOpts() { try { localStorage.setItem(OKEY, JSON.stringify(opts)); } catch (e) {} }
+  /* Auto-play mode, remembered in this browser: 'off' (stop after each video), 'order' (next video in the list) or 'shuffle' (a random one).
+     opts.auto and opts.shuffle are just handy yes/no versions of the mode. Older versions stored two separate checkboxes, which are converted. */
+  var opts = { mode: 'off', auto: false, shuffle: false };
+  function applyMode(m) { opts.mode = m; opts.auto = m !== 'off'; opts.shuffle = m === 'shuffle'; }
+  try {
+    var oj = JSON.parse(localStorage.getItem(OKEY));
+    if (oj) applyMode(oj.mode === 'order' || oj.mode === 'shuffle' ? oj.mode : (oj.shuffle ? 'shuffle' : (oj.auto ? 'order' : 'off')));
+  } catch (e) {}
+  function saveOpts() { try { localStorage.setItem(OKEY, JSON.stringify({ mode: opts.mode })); } catch (e) {} }
 
   /* The version shown at the bottom of the page. */
   var verEl = $('version');
@@ -115,27 +120,35 @@
   var toPlayer = $('toPlayer'), screenVisible = true, phoneMq = window.matchMedia('(max-width: 860px)');
   function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && phoneMq.matches); }
 
-  /* Auto-play next and Shuffle, under the player. Turning Shuffle on also turns Auto-play next on, because a shuffle
-     that stops after one video is rarely what is wanted. Auto-play next can still be turned off by itself. */
-  var optsRow = document.createElement('div'), autoInput = null;
-  optsRow.className = 'nav';
-  function addToggle(text, key) {
-    var l = document.createElement('label'), c = document.createElement('input');
-    l.className = 'hintline'; c.type = 'checkbox'; c.checked = opts[key];
-    c.addEventListener('change', function () {
-      opts[key] = c.checked;
-      if (key === 'shuffle') { hist = []; if (c.checked && !opts.auto) { opts.auto = true; autoInput.checked = true; } }
-      saveOpts(); updateNav();
-    });
-    if (key === 'auto') autoInput = c;
-    l.appendChild(c); l.appendChild(document.createTextNode(' ' + text)); optsRow.appendChild(l);
-  }
-  addToggle('Auto-play next', 'auto');
-  addToggle('Shuffle', 'shuffle');
+  /* Auto-play button under the player: one square button that cycles off, then in order, then shuffle, then off again.
+     The icon shows the current mode: a circle with a bar (off), a loop (in order), crossing arrows (shuffle). */
+  var ICONS = {
+    off: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>',
+    order: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h11"/><path d="M16 3l3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H6"/><path d="M8 21l-3-3 3-3"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2.8 4.5 2.5l2 3c1.3 1.7 2.5 2.5 4.5 2.5H21"/><path d="M3 17h3.5c2 0 3.2-.8 4.5-2.5"/><path d="M13 9.5C14.2 8 15.4 7 17.5 7H21"/><path d="M18 4l3 3-3 3"/><path d="M18 14l3 3-3 3"/></svg>'
+  };
+  var MODES = ['off', 'order', 'shuffle'];
+  var MODE_NAMES = { off: 'Auto-play off', order: 'Auto-play in order', shuffle: 'Auto-play shuffle' };
+  var optsRow = document.createElement('div'), optsLabel = document.createElement('span'), modeBtn = document.createElement('button');
+  optsRow.className = 'nav'; optsLabel.className = 'hintline'; optsLabel.textContent = 'Auto-play';
+  modeBtn.type = 'button'; modeBtn.className = 'mode-btn';
+  optsRow.appendChild(optsLabel); optsRow.appendChild(modeBtn);
   $('now').parentNode.insertBefore(optsRow, $('now').nextSibling);
+  function renderMode() {
+    modeBtn.innerHTML = ICONS[opts.mode];
+    modeBtn.classList.toggle('on', opts.mode !== 'off');
+    modeBtn.title = MODE_NAMES[opts.mode];
+    modeBtn.setAttribute('aria-label', MODE_NAMES[opts.mode] + '. Press to change.');
+  }
+  modeBtn.addEventListener('click', function () {
+    applyMode(MODES[(MODES.indexOf(opts.mode) + 1) % MODES.length]);
+    hist = [];
+    saveOpts(); renderMode(); updateNav();
+  });
+  renderMode();
 
   /* Previous / Next step through the videos the list is showing, so a channel filter makes them stay inside that channel.
-     With Shuffle on, Next picks a random video from the same set and Previous goes back through what was played. */
+     In shuffle mode, Next picks a random video from the same set and Previous goes back through what was played. */
   function updateNav() {
     var cur = items[current], pos = visible.indexOf(cur);
     if (opts.shuffle) {
@@ -160,7 +173,7 @@
     if (target) play(items.indexOf(target));
   }
 
-  /* Detect the end of a video so Auto-play next can move on. YouTube and Vimeo both report it through the page's message channel.
+  /* Detect the end of a video so auto-play can move on. YouTube and Vimeo both report it through the page's message channel.
      The player inside the frame is not always ready the moment the frame loads, so the request to listen is repeated for a few
      seconds. Playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one. */
   var endTimer = null, endHandled = null;
