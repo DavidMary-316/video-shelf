@@ -11,6 +11,10 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 - Favorites.
 - A screenshot in the README and the repository description.
 
+## 0.12.1 (2026-11-28)
+
+- Fixed the shuffle icon on the auto-play button: the lower arrowhead was not lined up with the end of its line. Both arrowheads now sit exactly on their lines. Nothing else changed. [`2a264bf`](https://github.com/DavidMary-316/video-shelf/commit/2a264bf)
+
 ## 0.12.0 (2026-11-28)
 
 - One auto-play button replaces the two checkboxes. It sits next to the "Auto-play" label under the player, and each press moves to the next of three modes, then back to the first: a circle with a bar (off, the video just ends), a loop (in order, the next video in the list starts) and crossing arrows (shuffle, a random video starts).
