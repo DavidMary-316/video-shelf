@@ -1,7 +1,7 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.12.1';
-  var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1';
+  var VERSION = '0.13.0';
+  var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1', PKEY = 'video-shelf-pos-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
   var hist = [];     /* videos already played in shuffle mode, so Previous can go back */
@@ -173,9 +173,37 @@
     if (target) play(items.indexOf(target));
   }
 
-  /* Detect the end of a video so auto-play can move on. YouTube and Vimeo both report it through the page's message channel.
-     The player inside the frame is not always ready the moment the frame loads, so the request to listen is repeated for a few
-     seconds. Playlists are skipped. Some phones refuse to start a video without a tap, in which case the next video waits for one. */
+  /* Where the video is up to. The YouTube and Vimeo players report their time through the page's message channel, and the page keeps the
+     latest value (written to this browser every few seconds) so "Play last video" can carry on from there. Only the last video is kept. */
+  var pos = { k: null, t: 0 }, posSaved = 0;
+  function writePosition() {
+    posSaved = Date.now();
+    if (pos.k) { try { localStorage.setItem(PKEY, JSON.stringify(pos)); } catch (e) {} }
+  }
+  function notePosition(t, dur) {
+    var it = items[current];
+    if (!it || typeof t !== 'number' || t < 0) return;
+    if (dur && t > dur - 10) t = 0; /* nearly finished: start over next time */
+    pos = { k: it.kind + ':' + it.ref, t: Math.floor(t) };
+    if (Date.now() - posSaved > 5000) writePosition();
+  }
+  function savedTime(it) {
+    try {
+      var p = JSON.parse(localStorage.getItem(PKEY));
+      if (p && p.k === it.kind + ':' + it.ref && p.t >= 5) return p.t;
+    } catch (e) {}
+    return 0;
+  }
+  function fmtTime(s) {
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h ? h + ':' + p2(m) + ':' + p2(x) : m + ':' + p2(x);
+  }
+  window.addEventListener('pagehide', writePosition);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) writePosition(); });
+
+  /* Detect the end of a video so auto-play can move on, and follow the playing time. The player inside the frame is not always ready
+     the moment the frame loads, so the request to listen is repeated for a few seconds. Playlists are skipped. Some phones refuse
+     to start a video without a tap, in which case the next video waits for one. */
   var endTimer = null, endHandled = null;
   function listenForEnd(f, it) {
     clearInterval(endTimer);
@@ -189,6 +217,7 @@
           f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), '*');
         } else {
           f.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'finish' }), '*');
+          f.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'timeupdate' }), '*');
         }
       } catch (e) {}
     }
@@ -197,38 +226,48 @@
   }
   window.addEventListener('message', function (e) {
     var f = $('screen').querySelector('iframe');
-    if (!opts.auto || !f || e.source !== f.contentWindow || endHandled === f) return;
+    if (!f || e.source !== f.contentWindow) return;
     var d = e.data;
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
     if (!d) return;
+    if (d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') notePosition(d.info.currentTime, d.info.duration);
+    else if (d.event === 'timeupdate' && d.data) notePosition(d.data.seconds, d.data.duration);
     var ended = (d.event === 'onStateChange' && d.info === 0) || (d.event === 'infoDelivery' && d.info && d.info.playerState === 0) || d.event === 'finish';
-    if (ended) { endHandled = f; step(1); }
+    if (!ended) return;
+    notePosition(0); writePosition(); /* a finished video starts from the beginning next time */
+    if (opts.auto && endHandled !== f) { endHandled = f; step(1); }
   });
 
-  /* When nothing is playing, offer to play the video that was playing last time. */
+  /* When nothing is playing, offer to play the video that was playing last time, from where it was left. */
   var resumeBtn = document.createElement('button'), resumeItem = null;
   resumeBtn.type = 'button'; resumeBtn.className = 'btn'; resumeBtn.hidden = true;
   $('empty').appendChild(resumeBtn);
   function updateResume() {
-    var k = null;
+    var k = null, t = 0;
     resumeItem = null;
     if (current < 0) {
       try { k = localStorage.getItem(LKEY); } catch (e) {}
       if (k) resumeItem = items.filter(function (x) { return x.kind + ':' + x.ref === k; })[0] || null;
     }
     resumeBtn.hidden = !resumeItem;
-    if (resumeItem) resumeBtn.textContent = 'Play last video: ' + label(resumeItem).slice(0, 60);
+    if (resumeItem) {
+      t = savedTime(resumeItem);
+      resumeBtn.textContent = 'Play last video' + (t ? ' from ' + fmtTime(t) : '') + ': ' + label(resumeItem).slice(0, 60);
+    }
   }
-  resumeBtn.addEventListener('click', function () { if (resumeItem) play(items.indexOf(resumeItem)); });
+  resumeBtn.addEventListener('click', function () { if (resumeItem) play(items.indexOf(resumeItem), savedTime(resumeItem)); });
 
-  function play(i) {
+  function play(i, at) {
     if (i < 0 || i >= items.length) return;
+    writePosition(); /* keep where the previous video was up to */
     current = i;
     var it = items[i], screen = $('screen'), old = screen.querySelector('iframe');
     if (old) old.remove();
     $('empty').hidden = true;
-    var f = document.createElement('iframe');
-    f.src = embedUrl(it) + (it.kind === 'yt' ? '&enablejsapi=1' + (/^https?:$/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '') : '');
+    var f = document.createElement('iframe'), src = embedUrl(at ? { kind: it.kind, ref: it.ref, start: Math.floor(at) } : it);
+    if (it.kind === 'vimeo' && at) src += '#t=' + Math.floor(at) + 's';
+    if (it.kind === 'yt') src += '&enablejsapi=1' + (/^https?:$/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '');
+    f.src = src;
     f.title = label(it);
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     f.allowFullscreen = true;
