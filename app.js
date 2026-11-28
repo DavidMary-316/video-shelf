@@ -1,6 +1,6 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.12.0';
+  var VERSION = '0.12.1';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
@@ -125,7 +125,7 @@
   var ICONS = {
     off: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>',
     order: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h11"/><path d="M16 3l3 3-3 3"/><path d="M20 13v2a3 3 0 0 1-3 3H6"/><path d="M8 21l-3-3 3-3"/></svg>',
-    shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2.8 4.5 2.5l2 3c1.3 1.7 2.5 2.5 4.5 2.5H21"/><path d="M3 17h3.5c2 0 3.2-.8 4.5-2.5"/><path d="M13 9.5C14.2 8 15.4 7 17.5 7H21"/><path d="M18 4l3 3-3 3"/><path d="M18 14l3 3-3 3"/></svg>'
+    shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h2.5c2.5 0 4 1.2 5.4 3.4l2.2 3.2c1.4 2.2 2.9 3.4 5.4 3.4H21"/><path d="M3 17h2.5c1.9 0 3.2-.7 4.3-2.1l.4-.5"/><path d="M13.8 9.8c1.2-1.6 2.6-2.8 4.7-2.8H21"/><path d="M18 4l3 3-3 3"/><path d="M18 14l3 3-3 3"/></svg>'
   };
   var MODES = ['off', 'order', 'shuffle'];
   var MODE_NAMES = { off: 'Auto-play off', order: 'Auto-play in order', shuffle: 'Auto-play shuffle' };
