@@ -118,6 +118,12 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .nav a { color: var(--muted); font-size: 0.84rem; }
 .hintline { margin: 0; font-size: 0.82rem; color: var(--muted); }
 
+/* Auto-play mode button: one square button that cycles through three modes (off, in order, shuffle). The icon shows the current mode. */
+.mode-btn { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.mode-btn:hover { background: var(--surface-2); }
+.mode-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.mode-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 .side { display: grid; gap: 14px; min-width: 0; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
 .panel label { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
