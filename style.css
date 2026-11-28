@@ -149,6 +149,13 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .meta { font: 0.72rem var(--font-mono); color: var(--muted); margin-top: 2px; }
 .x { width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; }
 .x:hover { background: var(--surface-2); color: var(--danger); }
+/* Favorite star and remove button sit together on the right of each row. A filled star marks a favorite. */
+.acts { display: flex; align-items: center; }
+.star { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.star:hover { background: var(--surface-2); color: var(--accent); }
+.star.on { color: var(--accent); }
+.star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.star.on svg { fill: currentColor; }
 .none { margin: 0; padding: 10px 4px; font-size: 0.88rem; color: var(--muted); }
 
 /* Floating "back to player" button, bottom right. Shown by the script only on phones, while a video is playing and the player is out of view. */
