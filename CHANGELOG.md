@@ -11,6 +11,12 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 - Favorites.
 - A screenshot in the README and the repository description.
 
+## 0.12.0 (2026-11-28)
+
+- One auto-play button replaces the two checkboxes. It sits next to the "Auto-play" label under the player, and each press moves to the next of three modes, then back to the first: a circle with a bar (off, the video just ends), a loop (in order, the next video in the list starts) and crossing arrows (shuffle, a random video starts).
+- The mode is remembered in this browser. A choice saved by the earlier two checkboxes is converted automatically.
+- Styles for the button were added to `style.css`. [`c3bac76`](https://github.com/DavidMary-316/video-shelf/commit/c3bac76), [`a2e26f0`](https://github.com/DavidMary-316/video-shelf/commit/a2e26f0)
+
 ## 0.11.1 (2026-11-27)
 
 - Fixed Auto-play next not moving on when a video finished. The page now keeps asking the YouTube or Vimeo player to report the end of the video for a few seconds after it loads, because the player is not always ready the moment it appears.
