@@ -1,11 +1,11 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.13.0';
+  var VERSION = '0.14.0';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1', PKEY = 'video-shelf-pos-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
   var hist = [];     /* videos already played in shuffle mode, so Previous can go back */
-  var rowEls = new Map(); /* item -> { li, title, meta, x } for the rows currently drawn, so they can be updated in place */
+  var rowEls = new Map(); /* item -> { li, title, meta, star, x } for the rows currently drawn, so they can be updated in place */
   var $ = function (id) { return document.getElementById(id); };
 
   /* Link reading lives in links.js. */
@@ -25,10 +25,10 @@
   var verEl = $('version');
   if (verEl) verEl.textContent = 'Video Shelf v' + VERSION;
 
-  /* Channel dropdown, placed just above the filter box. It stays hidden until at least one channel name is known. */
+  /* Channel dropdown, placed just above the filter box. It also holds the "Favorites" choice. It stays hidden until there is something to pick. */
   var chanSel = document.createElement('select');
   chanSel.className = 'field'; chanSel.id = 'chan'; chanSel.hidden = true;
-  chanSel.setAttribute('aria-label', 'Filter by channel');
+  chanSel.setAttribute('aria-label', 'Filter by channel or favorites');
   $('filter').parentNode.insertBefore(chanSel, $('filter'));
 
   function load() {
@@ -74,7 +74,7 @@
       if (items[current] === it) $('nowTitle').textContent = label(it);
       /* Update just this row's text. The list is never rebuilt here, so scrolling is not interrupted. */
       var r = rowEls.get(it);
-      if (r) { r.title.textContent = label(it); r.meta.textContent = metaText(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); }
+      if (r) { r.title.textContent = label(it); r.meta.textContent = metaText(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); setStar(r.star, it); }
       if (it === resumeItem) updateResume();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, 400);
@@ -83,21 +83,26 @@
   }
   function fetchAllTitles() { items.forEach(fetchTitle); }
 
-  /* Rebuilds the channel dropdown from the shelf: most videos first, then A to Z. Keeps the current pick if it still exists. */
+  /* Rebuilds the channel dropdown from the shelf: "All channels", then Favorites (when there are any), then channels with the most videos first.
+     Keeps the current pick if it still exists. */
   function addOpt(value, text) {
     var o = document.createElement('option'); o.value = value; o.textContent = text; chanSel.appendChild(o);
   }
   function updateChannels() {
-    var counts = {}, none = 0, keep = chanSel.value;
-    items.forEach(function (it) { if (it.channel) counts[it.channel] = (counts[it.channel] || 0) + 1; else none++; });
+    var counts = {}, none = 0, favs = 0, keep = chanSel.value;
+    items.forEach(function (it) {
+      if (it.fav) favs++;
+      if (it.channel) counts[it.channel] = (counts[it.channel] || 0) + 1; else none++;
+    });
     var names = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
     chanSel.textContent = '';
     addOpt('', 'All channels (' + items.length + ')');
+    if (favs) addOpt('__fav__', '\u2605 Favorites (' + favs + ')');
     names.forEach(function (n) { addOpt(n, n + ' (' + counts[n] + ')'); });
     if (none) addOpt('__none__', 'Unknown channel (' + none + ')');
     chanSel.value = keep;
     if (chanSel.value !== keep) { chanSel.value = ''; renderList($('filter').value); }
-    chanSel.hidden = !names.length;
+    chanSel.hidden = !names.length && !favs;
   }
   /* Titles arrive in bursts, so the dropdown is refreshed once things settle, and never while it is open. */
   var chanTimer = null;
@@ -109,6 +114,23 @@
     }, 800);
   }
   chanSel.addEventListener('change', function () { renderList($('filter').value); });
+
+  /* Favorites: the star on a row marks a video as a favorite (saved with the video, and included in exports). */
+  var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+  function setStar(btn, it) {
+    btn.classList.toggle('on', !!it.fav);
+    btn.setAttribute('aria-pressed', it.fav ? 'true' : 'false');
+    btn.setAttribute('aria-label', (it.fav ? 'Remove from favorites: ' : 'Add to favorites: ') + label(it));
+    btn.title = it.fav ? 'Remove from favorites' : 'Add to favorites';
+  }
+  function toggleFav(it) {
+    if (it.fav) delete it.fav; else it.fav = true;
+    save();
+    updateChannels();
+    if (chanSel.value === '__fav__') { renderList($('filter').value); return; } /* an un-starred video leaves the Favorites view */
+    var r = rowEls.get(it);
+    if (r) setStar(r.star, it);
+  }
 
   /* Moves the highlight to the playing item without touching the rest of the list. */
   function setActive() {
@@ -147,7 +169,7 @@
   });
   renderMode();
 
-  /* Previous / Next step through the videos the list is showing, so a channel filter makes them stay inside that channel.
+  /* Previous / Next step through the videos the list is showing, so a channel or favorites filter makes them stay inside that set.
      In shuffle mode, Next picks a random video from the same set and Previous goes back through what was played. */
   function updateNav() {
     var cur = items[current], pos = visible.indexOf(cur);
@@ -299,7 +321,8 @@
     rowEls = new Map();
     var q = String(query || '').trim().toLowerCase(), ch = chanSel.value;
     var shown = items.filter(function (it) {
-      if (ch && (ch === '__none__' ? it.channel : it.channel !== ch)) return false;
+      if (ch === '__fav__') { if (!it.fav) return false; }
+      else if (ch && (ch === '__none__' ? it.channel : it.channel !== ch)) return false;
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
     visible = shown;
@@ -326,10 +349,14 @@
       var m = document.createElement('div'); m.className = 'meta'; m.textContent = metaText(it);
       box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
       b.addEventListener('click', function () { var i = items.indexOf(it); if (i >= 0) play(i); });
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var star = document.createElement('button'); star.type = 'button'; star.className = 'star'; star.innerHTML = STAR; setStar(star, it);
+      star.addEventListener('click', function () { toggleFav(it); });
       var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
       x.addEventListener('click', function () { remove(items.indexOf(it)); });
-      li.appendChild(b); li.appendChild(x); ul.appendChild(li);
-      rowEls.set(it, { li: li, title: t, meta: m, x: x });
+      acts.appendChild(star); acts.appendChild(x);
+      li.appendChild(b); li.appendChild(acts); ul.appendChild(li);
+      rowEls.set(it, { li: li, title: t, meta: m, star: star, x: x });
     });
     ul.scrollTop = keep;
   }
@@ -455,7 +482,7 @@
       var added = 0, dupes = 0;
       found.forEach(function (it) {
         if (items.some(function (x) { return x.kind === it.kind && x.ref === it.ref; })) { dupes++; return; }
-        items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), channel: typeof it.channel === 'string' ? it.channel.slice(0, 100) : undefined, added: +it.added || Date.now() }); added++;
+        items.push({ kind: it.kind, ref: it.ref, start: +it.start || 0, title: String(it.title || '').slice(0, 140), channel: typeof it.channel === 'string' ? it.channel.slice(0, 100) : undefined, fav: it.fav === true ? true : undefined, added: +it.added || Date.now() }); added++;
       });
       if (!found.length) { say('No video links found in that file.', true); return; }
       save(); fetchAllTitles(); updateChannels(); renderList($('filter').value); checkBackup();
