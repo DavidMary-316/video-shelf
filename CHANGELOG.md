@@ -8,8 +8,16 @@ All notable changes to Video Shelf are listed here, newest first.
 
 Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- Favorites.
+- Update the README for the newer features (channel filter, undo, auto-play button, resume, favorites).
 - A screenshot in the README and the repository description.
+
+## 0.14.0 (2026-11-28)
+
+- Favorites: every row in the list has a star beside the remove button. Tap it to mark the video as a favorite (the star fills in) and tap again to remove it. The change happens in place, so the list does not jump.
+- The channel dropdown gets a "★ Favorites" choice, listed right after "All channels" once at least one video is starred. It shows only your favorites, and it works with the text filter.
+- Previous, Next, Shuffle and Auto-play stay inside what the list is showing, so choosing Favorites lets you play or shuffle just your favorites.
+- Favorites are saved with each video, so they are included when you export your list and come back when you import it.
+- Styles for the star were added to `style.css`. [`8ec0277`](https://github.com/DavidMary-316/video-shelf/commit/8ec0277), [`048de71`](https://github.com/DavidMary-316/video-shelf/commit/048de71)
 
 ## 0.13.0 (2026-11-28)
 
