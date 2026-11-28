@@ -11,6 +11,11 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 - Favorites.
 - A screenshot in the README and the repository description.
 
+## 0.13.0 (2026-11-28)
+
+- "Play last video" now carries on from where you left off. While a YouTube or Vimeo video plays, the page keeps note of the playing time (saved in this browser every few seconds, and when you leave the page), and the button starts the video at that point. The button shows the time, for example "Play last video from 12:34: Title".
+- A video that finished, or is almost finished, starts from the beginning next time. Only the last video's place is kept, and playlists and live streams are not tracked. [`2222643`](https://github.com/DavidMary-316/video-shelf/commit/2222643)
+
 ## 0.12.1 (2026-11-28)
 
 - Fixed the shuffle icon on the auto-play button: the lower arrowhead was not lined up with the end of its line. Both arrowheads now sit exactly on their lines. Nothing else changed. [`2a264bf`](https://github.com/DavidMary-316/video-shelf/commit/2a264bf)
