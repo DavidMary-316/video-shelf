@@ -11,6 +11,11 @@ A quiet place to save and watch your YouTube and Vimeo links. Paste a link, buil
 - **Works with many link styles.** Watch links, short `youtu.be` links, Shorts, embeds, live links, YouTube playlists, Vimeo links, or a bare 11-character YouTube ID.
 - **Handles long lists.** Import hundreds of links at once, filter the list by name, ID or channel, and move through it with Previous and Next (or the left and right arrow keys on a computer).
 - **Filter by channel.** A dropdown lists the channels on your shelf, most videos first. Pick one to see only its videos.
+- **Favorites.** Tap the star on a row to mark a video as a favorite. A "★ Favorites" choice in the same dropdown then shows only your favorites.
+- **Auto-play.** One button under the player cycles through three modes: off (the video just ends), in order (the next video in the list starts) and shuffle (a random video starts). Previous, Next and auto-play stay inside what the list is showing, so you can shuffle one channel or just your favorites.
+- **Pick up where you left off.** When nothing is playing, "Play last video" starts the last video again from the point where you stopped.
+- **Undo for delete.** After you remove a video, an "Undo" message appears for a few seconds.
+- **Backup reminder.** A gentle note suggests exporting a copy of your list when you have added a good number of videos since the last export.
 - **Made for phones.** The list scrolls with the page, and a "Back to player" button appears while you are far down the list so you can jump back up to the video.
 - **Light and dark.** Follows your device's setting, with a button to switch.
 
@@ -18,13 +23,14 @@ A quiet place to save and watch your YouTube and Vimeo links. Paste a link, buil
 
 Your list is stored in your own browser (local storage). There is no account and no database, and nothing you save is sent to a server run by this project.
 
+- Your list, favorites, auto-play choice and the place you stopped in the last video are all kept in this browser only.
 - Each browser and device has its own separate list. A list saved on your phone does not appear on your laptop.
 - Clearing your browser data clears the list. Use **Export list** now and then to keep a backup.
 - Playing videos, loading thumbnails and looking up titles and channels contact YouTube and Vimeo directly. YouTube videos are played through the privacy-enhanced `youtube-nocookie.com` player.
 
 ## Importing and exporting
 
-**Export list** downloads your shelf as `video-shelf.json`. **Import list** accepts either:
+**Export list** downloads your shelf as `video-shelf.json`, including titles, channels and favorites. **Import list** accepts either:
 
 - that same `.json` file, or
 - a plain text file with one video per line. The link can come first or last, and an optional title can sit beside it, separated by `|` or a tab. Bullets and numbers at the start of a line are ignored, and lines starting with `#` or `//` are skipped.
@@ -42,6 +48,8 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 - If a video says it is unavailable, its owner has switched off embedding. Use the **Open original** link for that one.
 - Only YouTube and Vimeo links are supported.
 - Videos that are private or removed have no channel name, so they are grouped under "Unknown channel".
+- Auto-play and "pick up where you left off" rely on the YouTube and Vimeo players reporting back to the page. They do not apply to playlists, and a live stream has no end or place to return to.
+- Some phones refuse to start a video without a tap, in which case the next video waits for you to press play.
 
 ## Troubleshooting
 
