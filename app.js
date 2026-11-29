@@ -10,6 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function mkBtn(text, cls) { var b = el('button', cls, text); b.type = 'button'; return b; }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 
   /* Link reading lives in links.js. */
   var parseLink = VS.parseLink, embedUrl = VS.embedUrl, origUrl = VS.origUrl, parseTextList = VS.parseTextList;
@@ -91,7 +92,7 @@
   function fetchAllTitles() { items.forEach(fetchTitle); }
 
   /* Rebuilds the channel dropdown from the shelf: "All channels", then Favorites (when there are any), then channels with the most videos first.
-     Keeps the current pick if it still exists. The "remove by channel" choice in the Manage menu is rebuilt at the same time. */
+     Keeps the current pick if it still exists. The "remove a channel" choice in the Manage menu is rebuilt at the same time. */
   function addOpt(sel, value, text) {
     var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o);
   }
@@ -338,6 +339,11 @@
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
     visible = shown;
+    if (selecting) { /* only videos that are on screen can stay ticked, so "Remove" never includes something out of sight */
+      var shownSet = new Set(shown);
+      selected.forEach(function (it) { if (!shownSet.has(it)) selected.delete(it); });
+      updateSelBar();
+    }
     if (current >= 0) updateNav();
     updateResume();
     $('count').textContent = items.length
@@ -426,19 +432,55 @@
   }
   function say(text, err) { var m = $('msg'); m.textContent = text; m.className = 'msg' + (err ? ' err' : ''); }
 
-  /* The Manage menu, opened from the button beside "Saved videos": remove a whole channel, tick videos to remove, delete everything,
-     and the "remove videos after I watch them" switch. Every removal asks first and can be undone afterwards. */
+  /* The "Are you sure?" box shown over the page before anything is removed. */
+  var modal = el('div', 'modal'), dlg = el('div', 'dialog'), dTitle = el('h3'), dText = el('p'), dActs = el('div', 'dactions');
+  var dExport = mkBtn('Export backup first', 'btn ghost export'), dCancel = mkBtn('Cancel', 'btn ghost'), dGo = mkBtn('Remove', 'btn danger solid'), pendingAct = null;
+  modal.hidden = true; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true');
+  dActs.appendChild(dExport); dActs.appendChild(dCancel); dActs.appendChild(dGo);
+  dlg.appendChild(dTitle); dlg.appendChild(dText); dlg.appendChild(dActs); modal.appendChild(dlg); document.body.appendChild(modal);
+  function askConfirm(title, text, goText, fn, withExport) {
+    dTitle.textContent = title; dText.textContent = text; dGo.textContent = goText; dExport.hidden = !withExport;
+    dlg.setAttribute('aria-label', title);
+    pendingAct = fn; modal.hidden = false; dCancel.focus();
+  }
+  function closeConfirm() { pendingAct = null; modal.hidden = true; }
+  dGo.addEventListener('click', function () { var f = pendingAct; closeConfirm(); if (f) f(); });
+  dCancel.addEventListener('click', closeConfirm);
+  dExport.addEventListener('click', function () { $('exportBtn').click(); });
+  modal.addEventListener('click', function (e) { if (e.target === modal) closeConfirm(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeConfirm(); });
+
+  /* The Manage menu, opened from the button beside "Saved videos". Each group of controls has its own heading:
+     the automatic switch, remove a channel, choose videos to remove, and delete everything (last, on its own). Every removal asks first and can be undone. */
   var lab = document.querySelector('label[for="filter"]'), head = el('div', 'listhead'), manageBtn = mkBtn('Manage', 'btn ghost small');
   lab.parentNode.insertBefore(head, lab); head.appendChild(lab); head.appendChild(manageBtn);
   manageBtn.setAttribute('aria-expanded', 'false');
   var menu = el('div', 'manage');
   menu.hidden = true;
   head.parentNode.insertBefore(menu, head.nextSibling);
+  function openMenu() { menu.hidden = false; manageBtn.textContent = 'Close'; manageBtn.setAttribute('aria-expanded', 'true'); }
+  function closeMenu() { menu.hidden = true; manageBtn.textContent = 'Manage'; manageBtn.setAttribute('aria-expanded', 'false'); }
+  manageBtn.addEventListener('click', function () { if (menu.hidden) openMenu(); else closeMenu(); });
+  function section(title, hint, danger) {
+    var s = el('section', 'msec' + (danger ? ' danger' : ''));
+    s.appendChild(el('h3', '', title));
+    if (hint) s.appendChild(el('p', 'hintline', hint));
+    menu.appendChild(s);
+    return s;
+  }
 
-  menu.appendChild(el('div', 'sec', 'Remove by channel'));
+  var sAuto = section('Automatic');
+  var rwLabel = el('label', 'switch'), rwInput = document.createElement('input');
+  rwInput.type = 'checkbox'; rwInput.checked = opts.rw;
+  rwLabel.appendChild(rwInput); rwLabel.appendChild(el('span', '', 'Remove videos after I watch them'));
+  sAuto.appendChild(rwLabel);
+  sAuto.appendChild(el('p', 'hintline', 'A video leaves the shelf when it finishes playing. Favorites are kept. Works for YouTube and Vimeo videos, not playlists or live streams.'));
+  rwInput.addEventListener('change', function () { opts.rw = rwInput.checked; saveOpts(); });
+
+  var sChan = section('Remove a channel', 'Takes every video from one channel off the shelf.');
   var delRow = el('div', 'inline'), delSel = el('select', 'field'), delBtn = mkBtn('Remove', 'btn danger');
   delSel.setAttribute('aria-label', 'Channel to remove'); delBtn.disabled = true;
-  delRow.appendChild(delSel); delRow.appendChild(delBtn); menu.appendChild(delRow);
+  delRow.appendChild(delSel); delRow.appendChild(delBtn); sChan.appendChild(delRow);
   function groupItems(v) {
     return items.filter(function (it) { return v === '__fav__' ? it.fav : v === '__none__' ? !it.channel : it.channel === v; });
   }
@@ -457,17 +499,34 @@
   delBtn.addEventListener('click', function () {
     var g = groupItems(delSel.value), name = delSel.options[delSel.selectedIndex].text.replace(/ \(\d+\)$/, '');
     if (!g.length) return;
-    askConfirm('Remove ' + g.length + ' video' + (g.length === 1 ? '' : 's') + ' (' + name + ')? You can undo for 15 seconds.', 'Remove', function () { removeMany(g); }, false);
+    askConfirm('Remove \u201c' + name + '\u201d?', 'This takes ' + plural(g.length, 'video') + ' off your shelf. You can undo for 15 seconds.', 'Remove ' + g.length,
+      function () { closeMenu(); removeMany(g); }, false);
   });
 
-  menu.appendChild(el('div', 'sec', 'Choose videos to remove'));
-  var selRow = el('div', 'inline'), selBtn = mkBtn('Select videos', 'btn ghost');
-  selRow.appendChild(selBtn); menu.appendChild(selRow);
-  var selTools = el('div', 'inline'), selAll = mkBtn('Select all shown', 'btn ghost'), selNone = mkBtn('None', 'btn ghost'), selGo = mkBtn('Remove selected', 'btn danger');
-  selTools.hidden = true; selGo.disabled = true;
-  selTools.appendChild(selAll); selTools.appendChild(selNone); selTools.appendChild(selGo); menu.appendChild(selTools);
+  var sPick = section('Choose videos', 'Tick the videos you want to remove, then remove them all at once.');
+  var selBtn = mkBtn('Select videos', 'btn ghost block');
+  sPick.appendChild(selBtn);
+
+  var sAll = section('Delete everything', 'Empties the whole shelf. You will be asked to confirm first.', true);
+  var allBtn = mkBtn('Delete everything\u2026', 'btn danger block');
+  sAll.appendChild(allBtn);
+  allBtn.addEventListener('click', function () {
+    var n = items.length;
+    if (!n) return;
+    askConfirm('Delete everything?', 'All ' + plural(n, 'video') + ' will be taken off your shelf. You can undo for 15 seconds, or export a backup first.', 'Delete all ' + n,
+      function () { closeMenu(); removeMany(items.slice()); }, true);
+  });
+
+  /* Selection bar, fixed at the bottom of the screen while videos are being ticked: how many are ticked, All shown / None, Remove, and Done. */
+  var selbar = el('div', 'selbar'), selTop = el('div', 'selrow'), selBottom = el('div', 'selrow');
+  var selCount = el('span', 'selcount', '0 selected'), selDone = mkBtn('Done', ''), selAll = mkBtn('All shown', ''), selNone = mkBtn('None', ''), selGo = mkBtn('Remove', 'go');
+  selbar.hidden = true; selbar.setAttribute('role', 'region'); selbar.setAttribute('aria-label', 'Selected videos'); selGo.disabled = true;
+  selTop.appendChild(selCount); selTop.appendChild(selDone);
+  selBottom.appendChild(selAll); selBottom.appendChild(selNone); selBottom.appendChild(selGo);
+  selbar.appendChild(selTop); selbar.appendChild(selBottom); document.body.appendChild(selbar);
   function updateSelBar() {
-    selGo.textContent = 'Remove selected (' + selected.size + ')';
+    selCount.textContent = selected.size + ' selected';
+    selGo.textContent = selected.size ? 'Remove ' + selected.size : 'Remove';
     selGo.disabled = !selected.size;
   }
   function toggleSel(it, on) {
@@ -478,12 +537,15 @@
   }
   function setSelecting(on) {
     selecting = on; selected.clear();
+    selbar.hidden = !on;
+    document.body.classList.toggle('selecting', on);
     selBtn.textContent = on ? 'Done selecting' : 'Select videos';
-    selTools.hidden = !on;
+    if (on) closeMenu();
     renderList($('filter').value);
     updateSelBar();
   }
   selBtn.addEventListener('click', function () { setSelecting(!selecting); });
+  selDone.addEventListener('click', function () { setSelecting(false); });
   selAll.addEventListener('click', function () {
     visible.forEach(function (it) { selected.add(it); });
     rowEls.forEach(function (r) { if (r.cb) { r.cb.checked = true; r.li.classList.add('picked'); } });
@@ -497,43 +559,8 @@
   selGo.addEventListener('click', function () {
     var g = Array.from(selected);
     if (!g.length) return;
-    askConfirm('Remove ' + g.length + ' selected video' + (g.length === 1 ? '' : 's') + '? You can undo for 15 seconds.', 'Remove', function () { removeMany(g); }, false);
-  });
-
-  menu.appendChild(el('div', 'sec', 'Everything'));
-  var allBtn = mkBtn('Delete everything\u2026', 'btn danger');
-  menu.appendChild(allBtn);
-  allBtn.addEventListener('click', function () {
-    if (!items.length) return;
-    askConfirm('Delete all ' + items.length + ' videos from your shelf? You can undo for 15 seconds, or export a backup first.', 'Delete all', function () { removeMany(items.slice()); }, true);
-  });
-
-  var rwLabel = el('label', 'chk'), rwInput = document.createElement('input');
-  rwInput.type = 'checkbox'; rwInput.checked = opts.rw;
-  rwLabel.appendChild(rwInput); rwLabel.appendChild(document.createTextNode(' Remove videos after I watch them'));
-  menu.appendChild(rwLabel);
-  menu.appendChild(el('p', 'hintline', 'A video is removed when it finishes playing. Favorites are kept. It works for YouTube and Vimeo videos, not playlists or live streams.'));
-  rwInput.addEventListener('change', function () { opts.rw = rwInput.checked; saveOpts(); });
-
-  /* One shared "are you sure?" box for every removal. */
-  var confirmBox = el('div', 'confirm'), confirmText = el('p'), confirmActs = el('div', 'notice-actions');
-  var cExport = mkBtn('Export backup first', 'btn ghost'), cGo = mkBtn('Remove', 'btn danger solid'), cCancel = mkBtn('Cancel', 'btn ghost'), pendingAct = null;
-  confirmBox.hidden = true;
-  confirmActs.appendChild(cGo); confirmActs.appendChild(cExport); confirmActs.appendChild(cCancel);
-  confirmBox.appendChild(confirmText); confirmBox.appendChild(confirmActs); menu.appendChild(confirmBox);
-  function askConfirm(text, goText, fn, withExport) {
-    confirmText.textContent = text; cGo.textContent = goText; cExport.hidden = !withExport;
-    pendingAct = fn; confirmBox.hidden = false;
-  }
-  cGo.addEventListener('click', function () { var f = pendingAct; pendingAct = null; confirmBox.hidden = true; if (f) f(); });
-  cCancel.addEventListener('click', function () { pendingAct = null; confirmBox.hidden = true; });
-  cExport.addEventListener('click', function () { $('exportBtn').click(); });
-
-  manageBtn.addEventListener('click', function () {
-    var open = menu.hidden;
-    menu.hidden = !open;
-    manageBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (!open) { confirmBox.hidden = true; pendingAct = null; if (selecting) setSelecting(false); }
+    askConfirm('Remove ' + plural(g.length, 'selected video') + '?', 'They will be taken off your shelf. You can undo for 15 seconds.', 'Remove ' + g.length,
+      function () { setSelecting(false); removeMany(g); }, false);
   });
 
   /* Backup reminder. The list only lives in this browser, so a gentle note appears when there is a good amount of
