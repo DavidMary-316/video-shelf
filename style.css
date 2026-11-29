@@ -74,6 +74,8 @@ body {
   -webkit-font-smoothing: antialiased;
   padding: 20px max(16px, env(safe-area-inset-left, 0px)) 48px max(16px, env(safe-area-inset-right, 0px));
 }
+/* While videos are being ticked for removal, leave room at the bottom for the selection bar. */
+body.selecting { padding-bottom: 150px; }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
@@ -102,6 +104,13 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
 .btn.ghost:hover { background: var(--surface-2); }
 .btn:disabled { opacity: 0.45; cursor: default; }
+.btn.small { min-height: 30px; padding: 0 12px; font-size: 0.8rem; }
+.btn.block { width: 100%; }
+/* Buttons that remove things are red, so they are easy to tell apart from everything else. */
+.btn.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.btn.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); border-color: var(--danger); }
+.btn.danger.solid { background: var(--danger); color: var(--bg); }
+.btn.danger.solid:hover { background: var(--danger); filter: brightness(1.1); }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
@@ -132,6 +141,25 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .msg { margin: 0; font-size: 0.84rem; color: var(--muted); min-height: 1.2em; }
 .msg.err { color: var(--danger); }
 
+/* "Saved videos" heading with the Manage button on its right. */
+.listhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* The Manage menu. Each group of controls has its own heading and its own space, separated by thin lines, with the delete-everything group last. */
+.manage { display: grid; gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.msec { display: grid; gap: 8px; }
+.msec + .msec { border-top: 1px solid var(--line); padding-top: 16px; }
+.msec h3 { margin: 0; font: 600 0.9rem/1.3 var(--font-body); color: var(--ink); }
+.msec.danger h3 { color: var(--danger); }
+.inline { display: flex; align-items: center; gap: 8px; }
+.inline .field { flex: 1; min-width: 0; }
+.inline .btn { flex: none; }
+/* On / off switch (used for "Remove videos after I watch them"). */
+.panel .switch { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); cursor: pointer; }
+.switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background 0.15s; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { transform: translateX(16px); }
+
 .list { display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
 /* On phones the list is part of the page scroll (no small scroll box inside the page), so it never fights the page for touch scrolling.
    This must come after the .list rule above, otherwise the rule above wins and the scroll box stays. */
@@ -156,6 +184,11 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 .star.on { color: var(--accent); }
 .star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .star.on svg { fill: currentColor; }
+/* While ticking videos to remove: a tick box on every row, and the star and x are hidden so nothing is tapped by mistake. */
+.row.sel { grid-template-columns: auto minmax(0, 1fr); }
+.row.sel .acts { display: none; }
+.pickbox { width: 22px; height: 22px; margin: 0 2px 0 6px; accent-color: var(--accent); cursor: pointer; }
+.row.picked .pick { background: var(--accent-soft); border-color: var(--accent); }
 .none { margin: 0; padding: 10px 4px; font-size: 0.88rem; color: var(--muted); }
 
 /* Floating "back to player" button, bottom right. Shown by the script only on phones, while a video is playing and the player is out of view. */
@@ -168,6 +201,19 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 }
 .to-player:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
+/* Selection bar, fixed at the bottom while videos are being ticked: how many, All shown / None, Remove, and Done. */
+.selbar {
+  position: fixed; z-index: 25; left: 50%; transform: translateX(-50%);
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  width: min(94vw, 460px); display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px;
+  background: var(--ink); color: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-size: 0.88rem;
+}
+.selrow { display: flex; align-items: center; gap: 8px; }
+.selrow .selcount { margin-right: auto; font-weight: 600; }
+.selbar button { min-height: 34px; padding: 0 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+.selbar button.go { margin-left: auto; background: var(--danger); border-color: var(--danger); }
+.selbar button:disabled { opacity: 0.45; cursor: default; }
+
 /* Small message at the bottom of the screen: "Removed ... Undo". Sits above the back-to-player button. */
 .toast {
   position: fixed; z-index: 30; left: 50%; transform: translateX(-50%);
@@ -178,6 +224,14 @@ h1 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: -0.02e
 }
 .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast button { flex: none; min-height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+
+/* "Are you sure?" box shown over the page before anything is removed. */
+.modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
+.dialog { width: min(100%, 420px); display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.dialog h3 { margin: 0; font: 600 1.1rem/1.3 var(--font-display); }
+.dialog p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.dactions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dactions .export { margin-right: auto; }
 
 /* Gentle backup reminder at the top of the side column. */
 .notice { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); font-size: 0.88rem; }
