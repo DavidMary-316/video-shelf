@@ -14,7 +14,8 @@ A quiet place to save and watch your YouTube and Vimeo links. Paste a link, buil
 - **Favorites.** Tap the star on a row to mark a video as a favorite. A "★ Favorites" choice in the same dropdown then shows only your favorites.
 - **Auto-play.** One button under the player cycles through three modes: off (the video just ends), in order (the next video in the list starts) and shuffle (a random video starts). Previous, Next and auto-play stay inside what the list is showing, so you can shuffle one channel or just your favorites.
 - **Pick up where you left off.** When nothing is playing, "Play last video" starts the last video again from the point where you stopped.
-- **Undo for delete.** After you remove a video, an "Undo" message appears for a few seconds.
+- **Manage your shelf.** The "Manage" button opens a menu to remove a whole channel, tick several videos and remove them together, or delete everything. A switch there can also remove each video automatically once you have watched it (favorites are kept).
+- **Undo for delete.** Every removal asks first, and afterwards an "Undo" message appears for a few seconds, for one video or a whole batch.
 - **Backup reminder.** A gentle note suggests exporting a copy of your list when you have added a good number of videos since the last export.
 - **Made for phones.** The list scrolls with the page, and a "Back to player" button appears while you are far down the list so you can jump back up to the video.
 - **Light and dark.** Follows your device's setting, with a button to switch.
@@ -48,7 +49,7 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 - If a video says it is unavailable, its owner has switched off embedding. Use the **Open original** link for that one.
 - Only YouTube and Vimeo links are supported.
 - Videos that are private or removed have no channel name, so they are grouped under "Unknown channel".
-- Auto-play and "pick up where you left off" rely on the YouTube and Vimeo players reporting back to the page. They do not apply to playlists, and a live stream has no end or place to return to.
+- Auto-play, "pick up where you left off" and "remove videos after I watch them" rely on the YouTube and Vimeo players reporting back to the page. They do not apply to playlists, and a live stream has no end or place to return to.
 - Some phones refuse to start a video without a tap, in which case the next video waits for you to press play.
 
 ## Troubleshooting
