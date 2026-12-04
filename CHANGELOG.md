@@ -10,7 +10,7 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 
 - A screenshot in the README and the repository description.
 
-## 0.15.0 (on the `remove-options` branch, not released yet)
+## 0.15.0 (2026-12-04)
 
 - **Manage window:** a "Manage" button beside "Saved videos" opens a window over the page with plenty of room. Each kind of control has its own heading, with space and a thin line between them:
   - **Remove a channel:** pick a channel (or Favorites, or Unknown channel). The button says how many videos will go, for example "Remove 14 videos". One tap removes them, and the window closes.
@@ -19,7 +19,7 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
   - **Delete everything:** last, on its own, in red. The first tap on the button changes it to "Tap again to delete all N", and a second tap does it. "Export a backup first" sits just above.
 - **Undo for every removal:** "Removed N videos. Undo" stays for 15 seconds (8 seconds for a single video) and puts each video back in its old place.
 - The star and × stay on the right of each row, as before. They are hidden only while videos are being ticked.
-- Buttons that remove things are red.
+- Buttons that remove things are red. [`53f1ded`](https://github.com/DavidMary-316/video-shelf/commit/53f1ded), [`5d60db0`](https://github.com/DavidMary-316/video-shelf/commit/5d60db0)
 
 ## 0.14.0 (2026-11-28)
 
