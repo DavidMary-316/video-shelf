@@ -8,8 +8,18 @@ All notable changes to Video Shelf are listed here, newest first.
 
 Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas being considered:
 
-- Update the README for the newer features (channel filter, undo, auto-play button, resume, favorites).
 - A screenshot in the README and the repository description.
+
+## 0.15.0 (on the `remove-options` branch, not released yet)
+
+- **Manage window:** a "Manage" button beside "Saved videos" opens a window over the page with plenty of room. Each kind of control has its own heading, with space and a thin line between them:
+  - **Remove a channel:** pick a channel (or Favorites, or Unknown channel). The button says how many videos will go, for example "Remove 14 videos". One tap removes them, and the window closes.
+  - **Choose videos:** "Select videos" puts a tick box on every row. A bar at the bottom of the screen shows how many are ticked, with "All shown", "None", "Remove" and "Done". Only videos on screen can stay ticked, and the selection switches off by itself after removing.
+  - **Automatic:** a switch, "Remove videos after I watch them". A video leaves the shelf when it finishes playing, and favorites are kept. It works for YouTube and Vimeo videos, not playlists or live streams.
+  - **Delete everything:** last, on its own, in red. The first tap on the button changes it to "Tap again to delete all N", and a second tap does it. "Export a backup first" sits just above.
+- **Undo for every removal:** "Removed N videos. Undo" stays for 15 seconds (8 seconds for a single video) and puts each video back in its old place.
+- The star and × stay on the right of each row, as before. They are hidden only while videos are being ticked.
+- Buttons that remove things are red.
 
 ## 0.14.0 (2026-11-28)
 
