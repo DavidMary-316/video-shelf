@@ -1,25 +1,33 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.14.0';
+  var VERSION = '0.15.0';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1', PKEY = 'video-shelf-pos-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
   var hist = [];     /* videos already played in shuffle mode, so Previous can go back */
-  var rowEls = new Map(); /* item -> { li, title, meta, star, x } for the rows currently drawn, so they can be updated in place */
+  var selecting = false, selected = new Set(); /* "Select videos" mode (tick boxes on the rows), and the videos ticked so far */
+  var rowEls = new Map(); /* item -> { li, cb, title, meta, star, x } for the rows currently drawn, so they can be updated in place */
   var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function mkBtn(text, cls) { var b = el('button', cls, text); b.type = 'button'; return b; }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 
   /* Link reading lives in links.js. */
   var parseLink = VS.parseLink, embedUrl = VS.embedUrl, origUrl = VS.origUrl, parseTextList = VS.parseTextList;
 
-  /* Auto-play mode, remembered in this browser: 'off' (stop after each video), 'order' (next video in the list) or 'shuffle' (a random one).
-     opts.auto and opts.shuffle are just handy yes/no versions of the mode. Older versions stored two separate checkboxes, which are converted. */
-  var opts = { mode: 'off', auto: false, shuffle: false };
+  /* Play options, remembered in this browser. Auto-play mode: 'off' (stop after each video), 'order' (next video in the list) or 'shuffle'
+     (a random one). opts.auto and opts.shuffle are just handy yes/no versions of the mode. Older versions stored two separate checkboxes,
+     which are converted. opts.rw is "remove videos after I watch them". */
+  var opts = { mode: 'off', auto: false, shuffle: false, rw: false };
   function applyMode(m) { opts.mode = m; opts.auto = m !== 'off'; opts.shuffle = m === 'shuffle'; }
   try {
     var oj = JSON.parse(localStorage.getItem(OKEY));
-    if (oj) applyMode(oj.mode === 'order' || oj.mode === 'shuffle' ? oj.mode : (oj.shuffle ? 'shuffle' : (oj.auto ? 'order' : 'off')));
+    if (oj) {
+      applyMode(oj.mode === 'order' || oj.mode === 'shuffle' ? oj.mode : (oj.shuffle ? 'shuffle' : (oj.auto ? 'order' : 'off')));
+      opts.rw = !!oj.rw;
+    }
   } catch (e) {}
-  function saveOpts() { try { localStorage.setItem(OKEY, JSON.stringify({ mode: opts.mode })); } catch (e) {} }
+  function saveOpts() { try { localStorage.setItem(OKEY, JSON.stringify({ mode: opts.mode, rw: opts.rw })); } catch (e) {} }
 
   /* The version shown at the bottom of the page. */
   var verEl = $('version');
@@ -84,9 +92,9 @@
   function fetchAllTitles() { items.forEach(fetchTitle); }
 
   /* Rebuilds the channel dropdown from the shelf: "All channels", then Favorites (when there are any), then channels with the most videos first.
-     Keeps the current pick if it still exists. */
-  function addOpt(value, text) {
-    var o = document.createElement('option'); o.value = value; o.textContent = text; chanSel.appendChild(o);
+     Keeps the current pick if it still exists. The "Remove a channel" choice in the Manage window is rebuilt at the same time. */
+  function addOpt(sel, value, text) {
+    var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o);
   }
   function updateChannels() {
     var counts = {}, none = 0, favs = 0, keep = chanSel.value;
@@ -96,20 +104,21 @@
     });
     var names = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
     chanSel.textContent = '';
-    addOpt('', 'All channels (' + items.length + ')');
-    if (favs) addOpt('__fav__', '\u2605 Favorites (' + favs + ')');
-    names.forEach(function (n) { addOpt(n, n + ' (' + counts[n] + ')'); });
-    if (none) addOpt('__none__', 'Unknown channel (' + none + ')');
+    addOpt(chanSel, '', 'All channels (' + items.length + ')');
+    if (favs) addOpt(chanSel, '__fav__', '\u2605 Favorites (' + favs + ')');
+    names.forEach(function (n) { addOpt(chanSel, n, n + ' (' + counts[n] + ')'); });
+    if (none) addOpt(chanSel, '__none__', 'Unknown channel (' + none + ')');
     chanSel.value = keep;
     if (chanSel.value !== keep) { chanSel.value = ''; renderList($('filter').value); }
     chanSel.hidden = !names.length && !favs;
+    fillDelSel(counts, names, none, favs);
   }
   /* Titles arrive in bursts, so the dropdown is refreshed once things settle, and never while it is open. */
   var chanTimer = null;
   function scheduleChannels() {
     clearTimeout(chanTimer);
     chanTimer = setTimeout(function () {
-      if (document.activeElement === chanSel) { scheduleChannels(); return; }
+      if (document.activeElement === chanSel || document.activeElement === delSel) { scheduleChannels(); return; }
       updateChannels();
     }, 800);
   }
@@ -255,9 +264,13 @@
     if (d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') notePosition(d.info.currentTime, d.info.duration);
     else if (d.event === 'timeupdate' && d.data) notePosition(d.data.seconds, d.data.duration);
     var ended = (d.event === 'onStateChange' && d.info === 0) || (d.event === 'infoDelivery' && d.info && d.info.playerState === 0) || d.event === 'finish';
-    if (!ended) return;
+    if (!ended || endHandled === f) return;
+    endHandled = f;
+    var done = items[current];
     notePosition(0); writePosition(); /* a finished video starts from the beginning next time */
-    if (opts.auto && endHandled !== f) { endHandled = f; step(1); }
+    if (opts.auto) step(1);
+    /* "Remove videos after I watch them": the finished video leaves the shelf (favorites are kept). Undo is offered as usual. */
+    if (opts.rw && done && !done.fav) removeMany([done]);
   });
 
   /* When nothing is playing, offer to play the video that was playing last time, from where it was left. */
@@ -326,6 +339,11 @@
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
     visible = shown;
+    if (selecting) { /* only videos that are on screen can stay ticked, so "Remove" never includes something out of sight */
+      var shownSet = new Set(shown);
+      selected.forEach(function (it) { if (!shownSet.has(it)) selected.delete(it); });
+      updateSelBar();
+    }
     if (current >= 0) updateNav();
     updateResume();
     $('count').textContent = items.length
@@ -340,6 +358,14 @@
     var cur = items[current];
     shown.forEach(function (it) {
       var li = document.createElement('li'); li.className = 'row' + (it === cur ? ' on' : '');
+      var cb = null;
+      if (selecting) {
+        li.className += ' sel' + (selected.has(it) ? ' picked' : '');
+        cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pickbox'; cb.checked = selected.has(it);
+        cb.setAttribute('aria-label', 'Select ' + label(it));
+        cb.addEventListener('change', function () { toggleSel(it, cb.checked); });
+        li.appendChild(cb);
+      }
       var b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
       var th;
       if (it.kind === 'yt') { th = document.createElement('img'); th.className = 'thumb'; th.alt = ''; th.loading = 'lazy'; th.src = 'https://i.ytimg.com/vi/' + it.ref + '/mqdefault.jpg'; th.onerror = function () { th.replaceWith(blank(it)); }; }
@@ -348,54 +374,194 @@
       var t = document.createElement('div'); t.className = 'title'; t.textContent = label(it);
       var m = document.createElement('div'); m.className = 'meta'; m.textContent = metaText(it);
       box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
-      b.addEventListener('click', function () { var i = items.indexOf(it); if (i >= 0) play(i); });
+      b.addEventListener('click', function () {
+        if (selecting) { toggleSel(it, !selected.has(it)); return; }
+        var i = items.indexOf(it); if (i >= 0) play(i);
+      });
       var acts = document.createElement('div'); acts.className = 'acts';
       var star = document.createElement('button'); star.type = 'button'; star.className = 'star'; star.innerHTML = STAR; setStar(star, it);
       star.addEventListener('click', function () { toggleFav(it); });
       var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
-      x.addEventListener('click', function () { remove(items.indexOf(it)); });
+      x.addEventListener('click', function () { removeMany([it]); });
       acts.appendChild(star); acts.appendChild(x);
       li.appendChild(b); li.appendChild(acts); ul.appendChild(li);
-      rowEls.set(it, { li: li, title: t, meta: m, star: star, x: x });
+      rowEls.set(it, { li: li, cb: cb, title: t, meta: m, star: star, x: x });
     });
     ul.scrollTop = keep;
   }
   function blank(it) { var d = document.createElement('div'); d.className = 'thumb blank'; d.textContent = it.kind === 'vimeo' ? 'Vimeo' : 'List'; return d; }
 
-  /* Undo for delete: the most recently removed video can be put back for a few seconds. */
+  /* Undo for delete: the most recent removal (one video, or a whole batch) can be put back for a few seconds, each video in its old place. */
   var toast = document.createElement('div'), toastText = document.createElement('span'), toastBtn = document.createElement('button');
   toast.className = 'toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
   toastBtn.type = 'button'; toastBtn.textContent = 'Undo';
   toast.appendChild(toastText); toast.appendChild(toastBtn); document.body.appendChild(toast);
   var undoInfo = null, toastTimer = null;
   function hideToast() { clearTimeout(toastTimer); toast.hidden = true; undoInfo = null; }
-  function showUndo(it, index, wasCurrent) {
-    undoInfo = { item: it, index: index, wasCurrent: wasCurrent };
-    toastText.textContent = 'Removed \u201c' + label(it) + '\u201d';
+  function showUndo(entries, playing) {
+    undoInfo = { entries: entries, playing: playing };
+    toastText.textContent = entries.length === 1 ? 'Removed \u201c' + label(entries[0].item) + '\u201d' : 'Removed ' + entries.length + ' videos';
     toast.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 8000);
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, entries.length > 1 ? 15000 : 8000);
   }
   toastBtn.addEventListener('click', function () {
     var u = undoInfo;
     if (!u) return;
     hideToast();
-    var at = Math.min(u.index, items.length);
-    items.splice(at, 0, u.item);
-    if (!u.wasCurrent && current >= at) current++;
+    var curItem = items[current];
+    u.entries.forEach(function (en) { items.splice(Math.min(en.index, items.length), 0, en.item); }); /* oldest position first, so each lands where it was */
+    current = curItem ? items.indexOf(curItem) : -1;
     save(); updateChannels(); renderList($('filter').value); checkBackup();
-    if (u.wasCurrent) play(at);
+    if (u.playing) play(items.indexOf(u.playing));
   });
 
-  function remove(i) {
-    if (i < 0 || i >= items.length) return;
-    var wasCurrent = i === current, it = items[i];
-    items.splice(i, 1); save();
-    if (wasCurrent) stop(); else if (i < current) current--;
+  /* Removes one or many videos at once (the x button, a channel, the ticked videos, everything, or a video that has been watched). */
+  function removeMany(list) {
+    var set = new Set(list), curItem = items[current], entries = [];
+    items.forEach(function (it, i) { if (set.has(it)) entries.push({ item: it, index: i }); });
+    if (!entries.length) return;
+    var playing = curItem && set.has(curItem) ? curItem : null;
+    items = items.filter(function (it) { return !set.has(it); });
+    entries.forEach(function (en) { selected.delete(en.item); });
+    save();
+    if (playing) stop(); else current = curItem ? items.indexOf(curItem) : -1;
     updateChannels();
     renderList($('filter').value);
-    showUndo(it, i, wasCurrent);
+    updateSelBar();
+    showUndo(entries, playing);
   }
   function say(text, err) { var m = $('msg'); m.textContent = text; m.className = 'msg' + (err ? ' err' : ''); }
+
+  /* The Manage window, opened from the button beside "Saved videos". Each group of controls has its own heading and its own room:
+     remove a channel, choose videos to remove, the automatic switch, and delete everything (last, on its own).
+     Removing a channel or ticked videos happens at once and can be undone; deleting everything needs a second tap on the same button. */
+  var lab = document.querySelector('label[for="filter"]'), head = el('div', 'listhead'), manageBtn = mkBtn('Manage', 'btn ghost small');
+  lab.parentNode.insertBefore(head, lab); head.appendChild(lab); head.appendChild(manageBtn);
+  var sheet = el('div', 'sheet'), card = el('div', 'sheet-card'), sheetHead = el('div', 'sheet-head'), sheetClose = mkBtn('Done', 'btn ghost small');
+  sheet.hidden = true;
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Manage videos');
+  sheetHead.appendChild(el('h2', '', 'Manage videos')); sheetHead.appendChild(sheetClose);
+  card.appendChild(sheetHead); card.appendChild(el('p', 'hintline sheet-sub', 'Anything you remove can be undone for 15 seconds.')); sheet.appendChild(card); document.body.appendChild(sheet);
+  function openSheet() { resetAllBtn(); updateRemoveBtn(); sheet.hidden = false; document.body.classList.add('noscroll'); card.scrollTop = 0; }
+  function closeSheet() { resetAllBtn(); sheet.hidden = true; document.body.classList.remove('noscroll'); }
+  manageBtn.addEventListener('click', openSheet);
+  sheetClose.addEventListener('click', closeSheet);
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+  function section(title, hint, danger) {
+    var s = el('section', 'msec' + (danger ? ' danger' : ''));
+    s.appendChild(el('h3', '', title));
+    if (hint) s.appendChild(el('p', 'hintline', hint));
+    card.appendChild(s);
+    return s;
+  }
+
+  var sChan = section('Remove a channel', 'Takes every video from one channel off your shelf.');
+  var delSel = el('select', 'field'), delBtn = mkBtn('Remove', 'btn danger block');
+  delSel.setAttribute('aria-label', 'Channel to remove'); delBtn.disabled = true;
+  sChan.appendChild(delSel); sChan.appendChild(delBtn);
+  function groupItems(v) {
+    return items.filter(function (it) { return v === '__fav__' ? it.fav : v === '__none__' ? !it.channel : it.channel === v; });
+  }
+  function updateRemoveBtn() {
+    var g = delSel.value ? groupItems(delSel.value) : [];
+    delBtn.disabled = !g.length;
+    delBtn.textContent = g.length ? 'Remove ' + plural(g.length, 'video') : 'Remove';
+  }
+  function fillDelSel(counts, names, none, favs) {
+    var keep = delSel.value;
+    delSel.textContent = '';
+    addOpt(delSel, '', 'Choose a channel\u2026');
+    if (favs) addOpt(delSel, '__fav__', '\u2605 Favorites (' + favs + ')');
+    names.forEach(function (n) { addOpt(delSel, n, n + ' (' + counts[n] + ')'); });
+    if (none) addOpt(delSel, '__none__', 'Unknown channel (' + none + ')');
+    delSel.value = keep;
+    if (delSel.value !== keep) delSel.value = '';
+    updateRemoveBtn();
+    selBtn.disabled = !items.length;
+    allBtn.disabled = !items.length;
+  }
+  delSel.addEventListener('change', updateRemoveBtn);
+  delBtn.addEventListener('click', function () {
+    var g = groupItems(delSel.value);
+    if (!g.length) return;
+    closeSheet();
+    removeMany(g);
+  });
+
+  var sPick = section('Choose videos', 'Tick the videos you want to remove, then remove them together.');
+  var selBtn = mkBtn('Select videos', 'btn ghost block');
+  sPick.appendChild(selBtn);
+  selBtn.addEventListener('click', function () { closeSheet(); setSelecting(true); });
+
+  var sAuto = section('Automatic');
+  var rwLabel = el('label', 'switch'), rwInput = document.createElement('input');
+  rwInput.type = 'checkbox'; rwInput.checked = opts.rw;
+  rwLabel.appendChild(rwInput); rwLabel.appendChild(el('span', '', 'Remove videos after I watch them'));
+  sAuto.appendChild(rwLabel);
+  sAuto.appendChild(el('p', 'hintline', 'A video leaves the shelf when it finishes. Favorites are kept. Not for playlists or live streams.'));
+  rwInput.addEventListener('change', function () { opts.rw = rwInput.checked; saveOpts(); });
+
+  var sAll = section('Delete everything', 'Empties the whole shelf. You can export a backup first.', true);
+  var expBtn = mkBtn('Export a backup first', 'btn ghost block'), allBtn = mkBtn('Delete everything', 'btn danger block'), allTimer = null;
+  sAll.appendChild(expBtn); sAll.appendChild(allBtn);
+  function resetAllBtn() {
+    clearTimeout(allTimer);
+    allBtn.textContent = 'Delete everything'; allBtn.classList.remove('solid'); allBtn.removeAttribute('data-armed');
+  }
+  allBtn.addEventListener('click', function () {
+    var n = items.length;
+    if (!n) return;
+    if (allBtn.getAttribute('data-armed')) { resetAllBtn(); closeSheet(); removeMany(items.slice()); return; }
+    allBtn.setAttribute('data-armed', '1'); allBtn.classList.add('solid');
+    allBtn.textContent = 'Tap again to delete all ' + n;
+    clearTimeout(allTimer); allTimer = setTimeout(resetAllBtn, 4000);
+  });
+  expBtn.addEventListener('click', function () { $('exportBtn').click(); });
+
+  /* Selection bar, fixed at the bottom of the screen while videos are being ticked: how many are ticked, All shown / None, Remove, and Done. */
+  var selbar = el('div', 'selbar'), selTop = el('div', 'selrow'), selBottom = el('div', 'selrow');
+  var selCount = el('span', 'selcount', '0 selected'), selDone = mkBtn('Done', ''), selAll = mkBtn('All shown', ''), selNone = mkBtn('None', ''), selGo = mkBtn('Remove', 'go');
+  selbar.hidden = true; selbar.setAttribute('role', 'region'); selbar.setAttribute('aria-label', 'Selected videos'); selGo.disabled = true;
+  selTop.appendChild(selCount); selTop.appendChild(selDone);
+  selBottom.appendChild(selAll); selBottom.appendChild(selNone); selBottom.appendChild(selGo);
+  selbar.appendChild(selTop); selbar.appendChild(selBottom); document.body.appendChild(selbar);
+  function updateSelBar() {
+    selCount.textContent = selected.size + ' selected';
+    selGo.textContent = selected.size ? 'Remove ' + selected.size : 'Remove';
+    selGo.disabled = !selected.size;
+  }
+  function toggleSel(it, on) {
+    if (on) selected.add(it); else selected.delete(it);
+    var r = rowEls.get(it);
+    if (r && r.cb) { r.cb.checked = on; r.li.classList.toggle('picked', on); }
+    updateSelBar();
+  }
+  function setSelecting(on) {
+    selecting = on; selected.clear();
+    selbar.hidden = !on;
+    manageBtn.disabled = on;
+    document.body.classList.toggle('selecting', on);
+    renderList($('filter').value);
+    updateSelBar();
+  }
+  selDone.addEventListener('click', function () { setSelecting(false); });
+  selAll.addEventListener('click', function () {
+    visible.forEach(function (it) { selected.add(it); });
+    rowEls.forEach(function (r) { if (r.cb) { r.cb.checked = true; r.li.classList.add('picked'); } });
+    updateSelBar();
+  });
+  selNone.addEventListener('click', function () {
+    selected.clear();
+    rowEls.forEach(function (r) { if (r.cb) { r.cb.checked = false; r.li.classList.remove('picked'); } });
+    updateSelBar();
+  });
+  selGo.addEventListener('click', function () {
+    var g = Array.from(selected);
+    if (!g.length) return;
+    setSelecting(false);
+    removeMany(g);
+  });
 
   /* Backup reminder. The list only lives in this browser, so a gentle note appears when there is a good amount of
      unsaved work: 5 or more videos and never exported, or 10 or more added since the last export. "Later" hides it for 3 days. */
