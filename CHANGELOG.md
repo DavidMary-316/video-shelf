@@ -19,7 +19,7 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
   - **Delete everything:** last, on its own, in red. The first tap on the button changes it to "Tap again to delete all N", and a second tap does it. "Export a backup first" sits just above.
 - **Undo for every removal:** "Removed N videos. Undo" stays for 15 seconds (8 seconds for a single video) and puts each video back in its old place.
 - The star and × stay on the right of each row, as before. They are hidden only while videos are being ticked.
-- Buttons that remove things are red. [`53f1ded`](https://github.com/DavidMary-316/video-shelf/commit/53f1ded), [`5d60db0`](https://github.com/DavidMary-316/video-shelf/commit/5d60db0)
+- Buttons that remove things are red. [`4ece2ec`](https://github.com/DavidMary-316/video-shelf/commit/4ece2ec), [`53f1ded`](https://github.com/DavidMary-316/video-shelf/commit/53f1ded)
 
 ## 0.14.0 (2026-11-28)
 
