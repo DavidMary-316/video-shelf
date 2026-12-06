@@ -33,9 +33,9 @@
   var verEl = $('version');
   if (verEl) verEl.textContent = 'Video Shelf v' + VERSION;
 
-  /* Channel dropdown, placed just above the filter box. It also holds the "Favorites" choice. It stays hidden until there is something to pick. */
+  /* Channel dropdown, placed just above the filter box. It also holds the "Favorites" choice. It is always shown, even when the shelf is empty. */
   var chanSel = document.createElement('select');
-  chanSel.className = 'field'; chanSel.id = 'chan'; chanSel.hidden = true;
+  chanSel.className = 'field'; chanSel.id = 'chan';
   chanSel.setAttribute('aria-label', 'Filter by channel or favorites');
   $('filter').parentNode.insertBefore(chanSel, $('filter'));
 
@@ -62,9 +62,9 @@
     pending.push(it);
     pump();
   }
-  /* At most 4 lookups at once, so a 450 video import does not flood the network. */
+  /* At most 8 lookups at once, so a 450 video import finishes quickly without flooding the network. */
   function pump() {
-    while (running < 4 && pending.length) { running++; lookup(pending.shift()); }
+    while (running < 8 && pending.length) { running++; lookup(pending.shift()); }
   }
   function lookup(it) {
     var q = it.kind === 'yt'
@@ -84,10 +84,14 @@
       var r = rowEls.get(it);
       if (r) { r.title.textContent = label(it); r.meta.textContent = metaText(it); r.x.setAttribute('aria-label', 'Remove ' + label(it)); setStar(r.star, it); }
       if (it === resumeItem) updateResume();
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(save, 400);
+      /* Saved and refreshed at most every second and a half. A timer that restarts on every result never fires while results keep
+         arriving, so nothing was saved, and the dropdown did not update, until the lookups had all finished. */
+      if (!saveTimer) saveTimer = setTimeout(function () { saveTimer = null; save(); }, 1500);
       scheduleChannels();
-    }).catch(function () {}).then(function () { running--; pump(); });
+    }).catch(function () {}).then(function () {
+      running--; pump();
+      if (!running && !pending.length) { clearTimeout(saveTimer); saveTimer = null; save(); scheduleChannels(); } /* all done: save and refresh once more */
+    });
   }
   function fetchAllTitles() { items.forEach(fetchTitle); }
 
@@ -97,30 +101,33 @@
     var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o);
   }
   function updateChannels() {
-    var counts = {}, none = 0, favs = 0, keep = chanSel.value;
+    var counts = {}, none = 0, wait = 0, favs = 0, keep = chanSel.value;
     items.forEach(function (it) {
       if (it.fav) favs++;
-      if (it.channel) counts[it.channel] = (counts[it.channel] || 0) + 1; else none++;
+      if (it.channel) counts[it.channel] = (counts[it.channel] || 0) + 1;
+      else if (it.channel === undefined) wait++; /* not looked up yet */
+      else none++;                               /* looked up, nothing available (private or removed) */
     });
     var names = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
     chanSel.textContent = '';
     addOpt(chanSel, '', 'All channels (' + items.length + ')');
     if (favs) addOpt(chanSel, '__fav__', '\u2605 Favorites (' + favs + ')');
     names.forEach(function (n) { addOpt(chanSel, n, n + ' (' + counts[n] + ')'); });
+    if (wait) addOpt(chanSel, '__wait__', 'Finding channels\u2026 (' + wait + ' left)');
     if (none) addOpt(chanSel, '__none__', 'Unknown channel (' + none + ')');
     chanSel.value = keep;
     if (chanSel.value !== keep) { chanSel.value = ''; renderList($('filter').value); }
-    chanSel.hidden = !names.length && !favs;
     fillDelSel(counts, names, none, favs);
   }
-  /* Titles arrive in bursts, so the dropdown is refreshed once things settle, and never while it is open. */
+  /* Titles arrive in bursts, so the dropdown is refreshed at most every second and a half, and never while it is open. */
   var chanTimer = null;
   function scheduleChannels() {
-    clearTimeout(chanTimer);
+    if (chanTimer) return;
     chanTimer = setTimeout(function () {
+      chanTimer = null;
       if (document.activeElement === chanSel || document.activeElement === delSel) { scheduleChannels(); return; }
       updateChannels();
-    }, 800);
+    }, 1500);
   }
   chanSel.addEventListener('change', function () { renderList($('filter').value); });
 
@@ -335,7 +342,9 @@
     var q = String(query || '').trim().toLowerCase(), ch = chanSel.value;
     var shown = items.filter(function (it) {
       if (ch === '__fav__') { if (!it.fav) return false; }
-      else if (ch && (ch === '__none__' ? it.channel : it.channel !== ch)) return false;
+      else if (ch === '__wait__') { if (it.channel !== undefined) return false; }
+      else if (ch === '__none__') { if (it.channel !== '') return false; }
+      else if (ch && it.channel !== ch) return false;
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
     visible = shown;
@@ -461,7 +470,7 @@
   delSel.setAttribute('aria-label', 'Channel to remove'); delBtn.disabled = true;
   sChan.appendChild(delSel); sChan.appendChild(delBtn);
   function groupItems(v) {
-    return items.filter(function (it) { return v === '__fav__' ? it.fav : v === '__none__' ? !it.channel : it.channel === v; });
+    return items.filter(function (it) { return v === '__fav__' ? it.fav : v === '__none__' ? it.channel === '' : it.channel === v; });
   }
   function updateRemoveBtn() {
     var g = delSel.value ? groupItems(delSel.value) : [];
@@ -620,11 +629,17 @@
     if (e.key === 'ArrowLeft') step(-1); else step(1);
   });
 
+  /* Export always writes the whole shelf (never just the videos shown by a filter). The file name carries the date and the number of
+     videos, and the page says how many it exported, so it is easy to check the file against the shelf. */
   $('exportBtn').addEventListener('click', function () {
+    var n = items.length, d = new Date(), p2 = function (x) { return (x < 10 ? '0' : '') + x; };
+    if (!n) { say('Nothing to export yet. Add some videos first.', true); return; }
+    var name = 'video-shelf-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '-' + n + '-videos.json';
     var blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'video-shelf.json';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    say('Exported all ' + plural(n, 'video') + ' as ' + name + '.');
     backup.last = Date.now(); saveBackup(); checkBackup();
   });
   $('importBtn').addEventListener('click', function () { $('importFile').click(); });
