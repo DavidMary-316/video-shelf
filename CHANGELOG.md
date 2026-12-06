@@ -10,7 +10,7 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 
 - A screenshot in the README and the repository description.
 
-## 0.15.0 (2026-12-04)
+## 0.15.0 (2026-12-06)
 
 - **Manage window:** a "Manage" button beside "Saved videos" opens a window over the page with plenty of room. Each kind of control has its own heading, with space and a thin line between them:
   - **Remove a channel:** pick a channel (or Favorites, or Unknown channel). The button says how many videos will go, for example "Remove 14 videos". One tap removes them, and the window closes.
@@ -19,7 +19,13 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
   - **Delete everything:** last, on its own, in red. The first tap on the button changes it to "Tap again to delete all N", and a second tap does it. "Export a backup first" sits just above.
 - **Undo for every removal:** "Removed N videos. Undo" stays for 15 seconds (8 seconds for a single video) and puts each video back in its old place.
 - The star and × stay on the right of each row, as before. They are hidden only while videos are being ticked.
-- Buttons that remove things are red. [`4ece2ec`](https://github.com/DavidMary-316/video-shelf/commit/4ece2ec), [`53f1ded`](https://github.com/DavidMary-316/video-shelf/commit/53f1ded)
+- Buttons that remove things are red.
+- **Importing a list is faster and shows its progress.**
+  - Channel names are now looked up 8 at a time instead of 4.
+  - The dropdown and the saved list are refreshed at most every second and a half while names arrive. Before, both were put off until the very last lookup had finished, so the dropdown stayed on "Unknown" for a long time, and a refresh in the middle lost all the progress.
+  - Videos whose channel has not been looked up yet are listed as "Finding channels… (N left)". "Unknown channel" is now only for videos whose channel really could not be found (private or removed).
+  - The channel dropdown stays on the page even when the shelf is empty.
+- **Export tells you what it did.** The file is named with the date and the number of videos, for example `video-shelf-2026-12-06-506-videos.json`, and the page says "Exported all 506 videos as ...". Exporting with nothing on the shelf says so instead of making an empty file. Export always writes the whole shelf, even while a channel filter is on. [`4ece2ec`](https://github.com/DavidMary-316/video-shelf/commit/4ece2ec), [`53f1ded`](https://github.com/DavidMary-316/video-shelf/commit/53f1ded), [`1fec675`](https://github.com/DavidMary-316/video-shelf/commit/1fec675)
 
 ## 0.14.0 (2026-11-28)
 
