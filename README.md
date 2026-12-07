@@ -31,7 +31,7 @@ Your list is stored in your own browser (local storage). There is no account and
 
 ## Importing and exporting
 
-**Export list** downloads your shelf as `video-shelf.json`, including titles, channels and favorites. **Import list** accepts either:
+**Export list** downloads your whole shelf as a `.json` file, including titles, channels and favorites. The file name carries the date and the number of videos, and the page tells you how many it exported. **Import list** accepts either:
 
 - that same `.json` file, or
 - a plain text file with one video per line. The link can come first or last, and an optional title can sit beside it, separated by `|` or a tab. Bullets and numbers at the start of a line are ignored, and lines starting with `#` or `//` are skipped.
@@ -42,7 +42,25 @@ https://vimeo.com/76979871
 - https://youtu.be/dQw4w9WgXcQ
 ```
 
-Videos already on your shelf are skipped, and the page tells you how many were imported, skipped as duplicates, or not understood.
+Videos already on your shelf are skipped, and the page tells you how many were imported, skipped as duplicates, or not understood. After an import, channel names are looked up in the background. The channel dropdown shows "Finding channels… (N left)" until that is done.
+
+### Import a whole YouTube channel
+
+If you follow a channel and want all of its videos on your shelf, you can make a list of them with [yt-dlp](https://github.com/yt-dlp/yt-dlp), a free command-line tool that is not part of Video Shelf. This only saves a list of links and titles in a text file. It does not download the videos themselves.
+
+1. Install yt-dlp and open a terminal (Command Prompt, PowerShell or Terminal).
+2. Run this command, replacing the two placeholders:
+
+   ```text
+   yt-dlp --flat-playlist --print "%(url)s | %(title)s" "CHANNEL_LINK_HERE" > FILE_NAME_HERE.txt
+   ```
+
+   - `CHANNEL_LINK_HERE` is the link to the channel's **Videos** tab, in the form `https://www.youtube.com/@CHANNEL_NAME/videos`. Use the `/shorts` or `/streams` tab instead to list a channel's Shorts or past live streams.
+   - `FILE_NAME_HERE.txt` is the name of the text file to create, for example `my-channel.txt`.
+3. Wait for it to finish. A channel with hundreds of videos can take a minute or two. The file will have one line per video, with the link first and the title after a `|`.
+4. In Video Shelf, press **Import list** and choose that text file. The videos are added to your shelf, and their channel names are filled in automatically.
+
+You can repeat this for as many channels as you like. Videos that are already on your shelf are skipped, so importing the same channel again only adds the new ones.
 
 ## Known limits
 
