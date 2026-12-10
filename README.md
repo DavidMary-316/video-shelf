@@ -48,17 +48,19 @@ Videos already on your shelf are skipped, and the page tells you how many were i
 
 If you follow a channel and want all of its videos on your shelf, you can make a list of them with [yt-dlp](https://github.com/yt-dlp/yt-dlp), a free command-line tool that is not part of Video Shelf. This only saves a list of links and titles in a text file. It does not download the videos themselves.
 
-1. Install yt-dlp and open a terminal (Command Prompt, PowerShell or Terminal).
-2. Run this command, replacing the two placeholders:
+1. Install yt-dlp, then open a terminal. On Windows, use **Command Prompt**. On a Mac or Linux, use **Terminal**.
+2. Run this command on Windows, changing the two parts in capital letters:
 
    ```text
-   yt-dlp --flat-playlist --print "%(url)s | %(title)s" "CHANNEL_LINK_HERE" > FILE_NAME_HERE.txt
+   yt-dlp --flat-playlist --print "%(url)s | %(title)s" "https://www.youtube.com/@CHANNEL_NAME" > "%USERPROFILE%\Downloads\FILE_NAME.txt"
    ```
 
-   - `CHANNEL_LINK_HERE` is the link to the channel's **Videos** tab, in the form `https://www.youtube.com/@CHANNEL_NAME/videos`. Use the `/shorts` or `/streams` tab instead to list a channel's Shorts or past live streams.
-   - `FILE_NAME_HERE.txt` is the name of the text file to create, for example `my-channel.txt`.
-3. Wait for it to finish. A channel with hundreds of videos can take a minute or two. The file will have one line per video, with the link first and the title after a `|`.
-4. In Video Shelf, press **Import list** and choose that text file. The videos are added to your shelf, and their channel names are filled in automatically.
+   - **`@CHANNEL_NAME`** is the channel's name exactly as it appears after the `@` in its address, for example `@SomeChannel`. The link is just `https://www.youtube.com/@` and the name, and nothing after it. Do not add `/videos`, `/shorts`, `/streams`, `/live`, `/featured` or any other ending.
+   - **`FILE_NAME`** is the name you want for the text file, for example `some-channel`. Keep the `.txt` at the end. The file is saved in your Downloads folder.
+   - On a Mac or Linux, end the command with `> ~/Downloads/FILE_NAME.txt` instead.
+   - In Windows PowerShell, `%USERPROFILE%` does not work. Use Command Prompt, or write `$env:USERPROFILE` in its place.
+3. Wait for it to finish. A channel with hundreds of videos can take a few minutes. The file will have one line per video, with the link first and the title after a `|`.
+4. In Video Shelf, press **Import list** and choose that text file from your Downloads folder. The videos are added to your shelf, and their channel names are filled in automatically.
 
 You can repeat this for as many channels as you like. Videos that are already on your shelf are skipped, so importing the same channel again only adds the new ones.
 
