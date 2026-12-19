@@ -28,6 +28,7 @@ Reproduce each problem before fixing it, then show the same check passing. The p
 - Build video frames once and do not move them in the page, because moving one reloads the video.
 - Put saved or fetched text on the page with `textContent`, never `innerHTML`.
 - Follow the existing style: plain-language comments, small commits, `VERSION` in `app.js`, and a `CHANGELOG.md` entry per release. Update the README when behaviour or the file list changes.
+- Cloudflare Web Analytics was turned off on 2026-12-19, because the README promises that only YouTube and Vimeo are contacted. Keep it off: the live page source should not contain `cloudflareinsights`.
 - Work on a branch. Cloudflare preview links need a sign-in, so test locally too. Pushes to `main` appear to go live, so ask the owner before pushing, opening a pull request or merging. The repo is public.
 
 **Testing**
