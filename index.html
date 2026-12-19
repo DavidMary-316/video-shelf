@@ -7,10 +7,12 @@
 <meta name="description" content="A quiet place to save and watch your YouTube and Vimeo links. No account, your list stays in your browser.">
 <title>Video Shelf</title>
 <script>
-/* Apply a saved light/dark choice before the page paints, so there is no flash. */
-try { var t = localStorage.getItem('video-shelf-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+/* Apply a saved light/dark choice and a saved look before the page paints, so there is no flash. */
+try { var t = localStorage.getItem('video-shelf-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  var k = localStorage.getItem('video-shelf-look-v1'); if (/^(side|library|shelves)$/.test(k)) document.documentElement.setAttribute('data-look', k); } catch (e) {}
 </script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="looks.css">
 </head>
 <body>
 <div class="wrap">
@@ -60,7 +62,7 @@ try { var t = localStorage.getItem('video-shelf-theme'); if (t === 'light' || t 
     </aside>
   </div>
 
-  <p class="hintline" id="version" style="text-align:center">Video Shelf v0.9.0</p>
+  <p class="hintline" id="version" style="text-align:center">Video Shelf v0.16.0</p>
 </div>
 
 <button class="to-player" id="toPlayer" type="button" aria-label="Back to the player" hidden>&uarr; Player</button>

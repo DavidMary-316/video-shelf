@@ -81,16 +81,17 @@ You can repeat this for as many channels as you like. Videos that are already on
 
 ## Run it yourself
 
-The app is four plain files with no build step and no dependencies. Keep them together in the same folder:
+The app is five plain files with no build step and no dependencies. Keep them together in the same folder:
 
 - [`index.html`](index.html): the page and its layout
 - [`style.css`](style.css): the look
+- [`looks.css`](looks.css): the three looks being tried
 - [`links.js`](links.js): reads video links and text-list imports
 - [`app.js`](app.js): how it works
 
-**On your computer:** download the four files into one folder, then serve that folder with a local web server instead of double-clicking `index.html`. For example, with Python installed, run `python -m http.server 8000` in the folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
+**On your computer:** download the five files into one folder, then serve that folder with a local web server instead of double-clicking `index.html`. For example, with Python installed, run `python -m http.server 8000` in the folder and open `http://localhost:8000`. Opening the file directly causes the error 153 described above.
 
-**On the web:** upload the same four files to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
+**On the web:** upload the same five files to any static host, such as Cloudflare Pages, GitHub Pages or Netlify.
 
 ## Versions
 

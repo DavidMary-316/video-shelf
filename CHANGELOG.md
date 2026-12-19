@@ -10,6 +10,15 @@ Work toward 1.0.0. The plan is open and will change as ideas come up. Ideas bein
 
 - A screenshot in the README and the repository description.
 
+## 0.16.0 (2026-12-19)
+
+- **Three new looks to try.** A "Look" choice in the header switches between Classic (the page as it was, and still the default), Side by side, Library and Shelves. The choice is remembered in this browser. The shelf itself is the same in every look.
+  - **Side by side:** player on the left, staying in view on a computer, with the list on the right.
+  - **Library:** a grid of large pictures, with channels as a row of buttons. On a computer the list moves beside the player while a video plays.
+  - **Shelves:** one shelf per channel, slid sideways. Channels with one or two videos share the last shelf.
+- In the new looks the link box is in the header, the title box appears once a link is typed, and Export, Import and light or dark mode are in the "⋯" menu. Picking a video scrolls to the player, and nothing sticks to the top on phones.
+- The layouts are in their own file, `looks.css`. This is a trial: one look will be kept.
+
 ## 0.15.0 (2026-12-06)
 
 - **Manage window:** a "Manage" button beside "Saved videos" opens a window over the page with plenty of room. Each kind of control has its own heading, with space and a thin line between them:

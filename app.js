@@ -1,12 +1,14 @@
 /* Video Shelf behaviour. Loaded by index.html after the page markup and after links.js, so every element and helper it uses already exists. */
 (function () {
-  var VERSION = '0.15.0';
+  var VERSION = '0.16.0';
   var KEY = 'video-shelf-v1', OKEY = 'video-shelf-opts-v1', LKEY = 'video-shelf-last-v1', PKEY = 'video-shelf-pos-v1';
   var items = [], current = -1;
   var visible = [];  /* the videos the list currently shows (after the channel and text filters); Previous / Next step through these */
   var hist = [];     /* videos already played in shuffle mode, so Previous can go back */
   var selecting = false, selected = new Set(); /* "Select videos" mode (tick boxes on the rows), and the videos ticked so far */
   var rowEls = new Map(); /* item -> { li, cb, title, meta, star, x } for the rows currently drawn, so they can be updated in place */
+  /* The look being tried: '' (Classic), 'side', 'library' or 'shelves'. The layout itself is in looks.css. */
+  var look = document.documentElement.getAttribute('data-look') || '', shelfSig = '';
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function mkBtn(text, cls) { var b = el('button', cls, text); b.type = 'button'; return b; }
@@ -118,6 +120,9 @@
     chanSel.value = keep;
     if (chanSel.value !== keep) { chanSel.value = ''; renderList($('filter').value); }
     fillDelSel(counts, names, none, favs);
+    updateChips();
+    /* Videos move to another shelf as their channel becomes known. */
+    if (look === 'shelves' && shelfKey() !== shelfSig) renderList($('filter').value);
   }
   /* Titles arrive in bursts, so the dropdown is refreshed at most every second and a half, and never while it is open. */
   var chanTimer = null;
@@ -129,7 +134,7 @@
       updateChannels();
     }, 1500);
   }
-  chanSel.addEventListener('change', function () { renderList($('filter').value); });
+  chanSel.addEventListener('change', function () { updateChips(); renderList($('filter').value); });
 
   /* Favorites: the star on a row marks a video as a favorite (saved with the video, and included in exports). */
   var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>';
@@ -152,11 +157,16 @@
   function setActive() {
     var cur = items[current];
     rowEls.forEach(function (r, it) { r.li.classList.toggle('on', it === cur); });
+    var rc = rowEls.get(cur), rail = rc && rc.li.parentNode;
+    if (rail && rail.className === 'rail') { /* slide the shelf (not the page) so the playing video is in view */
+      var a = rc.li.getBoundingClientRect(), b = rail.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) rail.scrollLeft += a.left - b.left - 8;
+    }
   }
 
   /* "Back to player" button: shown on phones while a video is playing and the player has scrolled out of view. */
   var toPlayer = $('toPlayer'), screenVisible = true, phoneMq = window.matchMedia('(max-width: 860px)');
-  function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && phoneMq.matches); }
+  function updateToPlayer() { toPlayer.hidden = !(current >= 0 && !screenVisible && (phoneMq.matches || look === 'shelves')); }
 
   /* Auto-play button under the player: one square button that cycles off, then in order, then shuffle, then off again.
      The icon shows the current mode: a circle with a bar (off), a loop (in order), crossing arrows (shuffle). */
@@ -317,6 +327,8 @@
     screen.appendChild(f);
     listenForEnd(f, it);
     $('now').hidden = false;
+    document.body.classList.add('playing');
+    updateListStyle();
     $('nowTitle').textContent = label(it);
     $('orig').href = origUrl(it);
     try { localStorage.setItem(LKEY, it.kind + ':' + it.ref); } catch (e) {}
@@ -325,6 +337,9 @@
     updateToPlayer();
   }
   function stop() {
+    writePosition(); /* so "Play last video" can carry on from here */
+    document.body.classList.remove('playing');
+    updateListStyle();
     var old = $('screen').querySelector('iframe');
     if (old) old.remove();
     clearInterval(endTimer);
@@ -336,8 +351,12 @@
 
   /* Rebuilds the list. Only used when the set of rows changes (add, remove, import, filter), never for play or title updates. */
   function renderList(query) {
-    var ul = $('list'), keep = ul.scrollTop;
-    ul.textContent = '';
+    var ul = $('list'), keep = ul.scrollTop, railAt = {}, hadFocus = null;
+    ul.querySelectorAll('.rail').forEach(function (r) { railAt[r.getAttribute('data-name')] = r.scrollLeft; });
+    if (ul.contains(document.activeElement)) rowEls.forEach(function (r, it) {
+      if (r.li.contains(document.activeElement)) hadFocus = { it: it, cls: document.activeElement.classList[0] };
+    });
+    ul.textContent = ''; ul.classList.remove('shelved');
     rowEls = new Map();
     var q = String(query || '').trim().toLowerCase(), ch = chanSel.value;
     var shown = items.filter(function (it) {
@@ -347,6 +366,10 @@
       else if (ch && it.channel !== ch) return false;
       return !q || (label(it) + ' ' + it.ref + ' ' + (it.channel || '')).toLowerCase().indexOf(q) !== -1;
     });
+    /* In the Shelves look the videos are grouped by channel, and Previous / Next follow that order. */
+    var groups = look === 'shelves' && !ch && shown.length ? groupShelves(shown) : null;
+    if (groups) shown = [].concat.apply([], groups.map(function (g) { return g.list; }));
+    shelfSig = shelfKey();
     visible = shown;
     if (selecting) { /* only videos that are on screen can stay ticked, so "Remove" never includes something out of sight */
       var shownSet = new Set(shown);
@@ -365,7 +388,7 @@
       var e = document.createElement('li'); e.className = 'none'; e.textContent = 'Nothing matches that filter.'; ul.appendChild(e); return;
     }
     var cur = items[current];
-    shown.forEach(function (it) {
+    function addRow(it, parent) {
       var li = document.createElement('li'); li.className = 'row' + (it === cur ? ' on' : '');
       var cb = null;
       if (selecting) {
@@ -385,7 +408,7 @@
       box.appendChild(t); box.appendChild(m); b.appendChild(th); b.appendChild(box);
       b.addEventListener('click', function () {
         if (selecting) { toggleSel(it, !selected.has(it)); return; }
-        var i = items.indexOf(it); if (i >= 0) play(i);
+        var i = items.indexOf(it); if (i >= 0) { play(i); showPlayer(); }
       });
       var acts = document.createElement('div'); acts.className = 'acts';
       var star = document.createElement('button'); star.type = 'button'; star.className = 'star'; star.innerHTML = STAR; setStar(star, it);
@@ -393,10 +416,31 @@
       var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + label(it));
       x.addEventListener('click', function () { removeMany([it]); });
       acts.appendChild(star); acts.appendChild(x);
-      li.appendChild(b); li.appendChild(acts); ul.appendChild(li);
+      li.appendChild(b); li.appendChild(acts); parent.appendChild(li);
       rowEls.set(it, { li: li, cb: cb, title: t, meta: m, star: star, x: x });
-    });
+    }
+    if (groups) {
+      ul.classList.add('shelved');
+      groups.forEach(function (g) {
+        var li = el('li', 'shelf'), hd = el('div', 'listhead'), h = el('h3', '', g.name + ' '), rail = el('ul', 'rail');
+        h.appendChild(el('span', '', String(g.list.length))); hd.appendChild(h);
+        if (g.channel) {
+          var all = mkBtn('See all', 'btn ghost');
+          all.setAttribute('aria-label', 'See all from ' + g.name);
+          all.addEventListener('click', function () { chanSel.value = g.channel; updateChips(); renderList($('filter').value); chanSel.focus({ preventScroll: true }); $('list').parentNode.scrollIntoView({ block: 'start' }); });
+          hd.appendChild(all);
+        }
+        rail.setAttribute('data-name', g.name);
+        g.list.forEach(function (it) { addRow(it, rail); });
+        li.appendChild(hd); li.appendChild(rail); li.appendChild(el('div', 'plank')); ul.appendChild(li);
+        if (railAt[g.name]) rail.scrollLeft = railAt[g.name];
+      });
+    } else shown.forEach(function (it) { addRow(it, ul); });
     ul.scrollTop = keep;
+    if (hadFocus && rowEls.has(hadFocus.it)) {
+      var fb = rowEls.get(hadFocus.it).li.querySelector('.' + hadFocus.cls);
+      if (fb) fb.focus({ preventScroll: true });
+    }
   }
   function blank(it) { var d = document.createElement('div'); d.className = 'thumb blank'; d.textContent = it.kind === 'vimeo' ? 'Vimeo' : 'List'; return d; }
 
@@ -707,7 +751,97 @@
   else if (darkMq.addListener) darkMq.addListener(updateThemeBtn);
   updateThemeBtn();
 
+  /* ---- Trial looks ----
+     A "Look" choice in the header switches between the classic page and three new layouts. The choice is remembered in this browser.
+     The player is never moved in the page (moving a playing video restarts it). Only the link form and a few buttons change place. */
+  var LOOKS = [['', 'Classic'], ['side', 'Side by side'], ['library', 'Library'], ['shelves', 'Shelves']];
+  var tools = document.querySelector('.tools'), side = document.querySelector('.side');
+  var lookPick = el('label', 'look-pick'), lookSel = document.createElement('select');
+  lookSel.id = 'look'; LOOKS.forEach(function (l) { addOpt(lookSel, l[0], l[1]); });
+  lookPick.appendChild(el('span', '', 'Look')); lookPick.appendChild(lookSel); tools.insertBefore(lookPick, tools.firstChild);
+  var more = el('details', 'more'), moreBtn = el('summary', '', '\u22ef'), moreMenu = el('div', 'more-menu');
+  moreBtn.setAttribute('aria-label', 'Export, import and light or dark mode');
+  more.appendChild(moreBtn); more.appendChild(moreMenu); more.hidden = true; tools.appendChild(more);
+  document.addEventListener('click', function (e) { if (more.open && !moreBtn.contains(e.target)) more.open = false; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && more.open) { more.open = false; moreBtn.focus(); } });
+  var closeBtn = mkBtn('', 'btn ghost');
+  $('next').parentNode.appendChild(closeBtn);
+  closeBtn.addEventListener('click', function () { stop(); window.scrollTo(0, 0); $('filter').focus({ preventScroll: true }); });
+  var chipBox = el('div', 'chips');
+  chipBox.setAttribute('role', 'group'); chipBox.setAttribute('aria-label', 'Filter by channel or favorites');
+  $('list').parentNode.insertBefore(chipBox, $('list'));
+
+  /* The channel buttons of the Library look mirror the channel dropdown, so there is only one filter underneath. */
+  function updateChips() {
+    if (look !== 'library') return;
+    var o = chanSel.options, i, b;
+    while (chipBox.children.length > o.length) chipBox.lastChild.remove();
+    for (i = 0; i < o.length; i++) {
+      b = chipBox.children[i];
+      if (!b) { b = mkBtn('', ''); chipBox.appendChild(b); }
+      if (b.textContent !== o[i].text) b.textContent = o[i].text;
+      b.value = o[i].value;
+      b.setAttribute('aria-pressed', o[i].selected ? 'true' : 'false');
+    }
+  }
+  chipBox.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b) { chanSel.value = b.value; updateChips(); renderList($('filter').value); }
+  });
+
+  /* Shelves: one per channel, biggest first. Channels with one or two videos, and videos without a known channel, share the last shelf. */
+  function groupShelves(list) {
+    var by = new Map(), rest = [], out = [];
+    list.forEach(function (it) { var k = it.channel || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(it); });
+    by.forEach(function (l, k) { if (k && (l.length > 2 || by.size === 1)) out.push({ name: k, channel: k, list: l }); });
+    out.sort(function (a, b) { return b.list.length - a.list.length || a.name.localeCompare(b.name); });
+    var own = new Set(out.map(function (g) { return g.channel; }));
+    list.forEach(function (it) { if (!own.has(it.channel || '')) rest.push(it); });
+    if (rest.length) out.push({ name: out.length ? 'Everything else' : 'All videos', channel: '', list: rest });
+    return out;
+  }
+  function shelfKey() { return look === 'shelves' ? items.map(function (it) { return it.channel || ''; }).join('\n') : ''; }
+
+  /* Cards or rows. Library shows cards, except beside the player on a computer. */
+  function updateListStyle() {
+    var rows = !look || look === 'side' || (look === 'library' && current >= 0 && !phoneMq.matches);
+    $('list').classList.toggle('card', !rows);
+  }
+  /* After picking a video in one of the new looks, bring the player into view. It does not stick: the page scrolls freely afterwards. */
+  function showPlayer() {
+    if (!look) return;
+    var r = $('screen').getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('screen').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  }
+  function applyLook(l, redraw) {
+    look = l; lookSel.value = l;
+    if (l) root.setAttribute('data-look', l); else root.removeAttribute('data-look');
+    var form = $('addForm'), small = [$('exportBtn'), $('importBtn'), themeBtn];
+    more.hidden = !l; more.open = false;
+    if (l) {
+      tools.parentNode.insertBefore(form, tools);
+      small.forEach(function (b) { moreMenu.appendChild(b); });
+      $('next').parentNode.insertBefore(optsRow, $('orig').nextSibling);
+    } else {
+      side.insertBefore(form, notice.nextSibling);
+      small.forEach(function (b) { tools.insertBefore(b, more); });
+      $('now').parentNode.insertBefore(optsRow, $('now').nextSibling);
+    }
+    closeBtn.hidden = l !== 'library' && l !== 'shelves';
+    closeBtn.textContent = l === 'library' ? 'Back to library' : 'Close player';
+    updateListStyle(); updateChips(); updateToPlayer();
+    if (redraw) renderList($('filter').value);
+  }
+  lookSel.addEventListener('change', function () {
+    try { localStorage.setItem('video-shelf-look-v1', lookSel.value); } catch (e) {}
+    applyLook(lookSel.value, true);
+  });
+  if (phoneMq.addEventListener) phoneMq.addEventListener('change', updateListStyle);
+
   load();
+  applyLook(look, false);
   updateChannels();
   fetchAllTitles();
   renderList('');
